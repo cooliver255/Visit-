@@ -1,14 +1,13 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import Head from 'next/head'
 import { supabase, CATS, type Product } from '@/lib/supabase'
+import { useCart } from '@/lib/cart'
 
 type Role = 'loading' | 'visitor' | 'admin'
-type SyncState = 'ok' | 'pending' | 'offline'
 
 function stockStatus(qty: number) { return qty === 0 ? 'out' : qty <= 3 ? 'low' : 'in' }
 function stockLabel(qty: number)  { return qty === 0 ? 'ناموجود' : qty <= 3 ? 'رو به اتمام' : 'موجود' }
 function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : st === 'low' ? 'badge-low' : 'badge-in' }
-function qtyClass(st: string)     { return st === 'out' ? 'qty-out' : st === 'low' ? 'qty-low' : '' }
 
 const CAT_ORDER = Object.keys(CATS)
 
@@ -16,14 +15,10 @@ export default function Home() {
   const [role, setRole]           = useState<Role>('loading')
   const [products, setProducts]   = useState<Product[]>([])
   const [activeCat, setActiveCat] = useState('all')
-  const [sync, setSync]           = useState<SyncState>('ok')
   const [dbReady, setDbReady]     = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQ, setSearchQ]     = useState('')
-  const [addOpen, setAddOpen]     = useState(false)
-  const [addForm, setAddForm]     = useState({ name:'', cat:'dairy', subcat:'milk', description:'', qty:0 })
-  const [addError, setAddError]   = useState('')
-  const [addLoading, setAddLoading] = useState(false)
+  const [cartOpen, setCartOpen]   = useState(false)
   const [toast, setToast]         = useState('')
   const [toastVis, setToastVis]   = useState(false)
   const [loginOpen, setLoginOpen] = useState(false)
@@ -37,7 +32,7 @@ export default function Home() {
   const toastTimer   = useRef<ReturnType<typeof setTimeout>>()
   const searchRef    = useRef<HTMLInputElement>(null)
   const loginUserRef = useRef<HTMLInputElement>(null)
-  const addNameRef   = useRef<HTMLInputElement>(null)
+  const cart = useCart()
 
   // ── Session ──
   useEffect(() => {
@@ -65,7 +60,7 @@ export default function Home() {
   // ── Keyboard ──
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setSearchOpen(false); setAddOpen(false); setLoginOpen(false); setMobileMenuOpen(false) }
+      if (e.key === 'Escape') { setSearchOpen(false); setCartOpen(false); setLoginOpen(false); setMobileMenuOpen(false) }
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setSearchOpen(true) }
     }
     document.addEventListener('keydown', h)
@@ -73,11 +68,10 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    document.body.style.overflow = (searchOpen || addOpen || loginOpen || mobileMenuOpen) ? 'hidden' : ''
+    document.body.style.overflow = (searchOpen || cartOpen || loginOpen || mobileMenuOpen) ? 'hidden' : ''
     if (searchOpen) setTimeout(() => searchRef.current?.focus(), 60)
     if (loginOpen)  setTimeout(() => loginUserRef.current?.focus(), 60)
-    if (addOpen)    setTimeout(() => addNameRef.current?.focus(), 60)
-  }, [searchOpen, addOpen, loginOpen, mobileMenuOpen])
+  }, [searchOpen, cartOpen, loginOpen, mobileMenuOpen])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg); setToastVis(true)
@@ -109,49 +103,18 @@ export default function Home() {
     showToast('از حساب ادمین خارج شدید')
   }, [showToast])
 
-  // ── Qty ──
-  const changeQty = useCallback(async (id: string, delta: number) => {
-    const p = products.find(x => x.id === id)
-    if (!p) return
-    const newQty = Math.max(0, p.qty + delta)
-    if (newQty === p.qty) return
-    setProducts(prev => prev.map(x => x.id === id ? {...x, qty:newQty} : x))
-    showToast(delta > 0 ? `+${delta} به «${p.name}» اضافه شد` : `−${Math.abs(delta)} از «${p.name}» کم شد`)
-    setSync('pending')
-    try {
-      const res = await fetch('/api/products/update', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ id, qty: newQty }),
-      })
-      if (!res.ok) throw new Error()
-      setSync('ok')
-    } catch {
-      setProducts(prev => prev.map(x => x.id === id ? {...x, qty:p.qty} : x))
-      setSync('offline'); showToast('خطا — تغییر برگشت')
-    }
-  }, [products, showToast])
-
-  // ── Add ──
-  const handleAdd = useCallback(async () => {
-    if (!addForm.name.trim()) { setAddError('نام کالا را وارد کنید'); return }
-    setAddLoading(true); setAddError('')
-    try {
-      const res = await fetch('/api/products/add', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({...addForm, qty: Number(addForm.qty) || 0}),
-      })
-      const data = await res.json()
-      if (!res.ok) { setAddError(data.error || 'خطا'); return }
-      setAddOpen(false)
-      setAddForm({ name:'', cat:'dairy', subcat:'milk', description:'', qty:0 })
-      showToast(`«${addForm.name}» اضافه شد`)
-    } catch { setAddError('خطا در اتصال') }
-    finally { setAddLoading(false) }
-  }, [addForm, showToast])
+  // ── Cart ──
+  // ⚠️ موجودی/قیمت فعلاً از Supabase میاد (هنوز به API سبزافزار وصل نشده)،
+  // پس ممکنه با موجودی واقعی لحظه‌ی تحویل یکی نباشه. چک نهایی موجودی هنگام
+  // تسویه‌حساب از طریق /api/erp/check-stock انجام می‌شه (وقتی API وصل بشه).
+  const addToCart = useCallback((p: Product) => {
+    if (p.qty <= 0) return
+    cart.addItem({ id: p.id, name: p.name, price: p.price ?? 0 }, 1)
+    showToast(`«${p.name}» به سبد اضافه شد`)
+  }, [cart, showToast])
 
   // ── Derived ──
   const isAdmin = role === 'admin'
-  const syncDot = sync === 'ok' ? '#fff' : sync === 'pending' ? 'var(--warn)' : '#ff8a80'
 
   const displayCats  = activeCat === 'all'
     ? CAT_ORDER.filter(c => products.some(p => p.cat === c))
@@ -165,8 +128,6 @@ export default function Home() {
         (CATS[p.cat]?.label || '').includes(searchQ) ||
         (CATS[p.cat]?.subcats[p.subcat] || '').includes(searchQ)
       )
-
-  const subcatsForCat = CATS[addForm.cat]?.subcats || {}
 
   return (
     <>
@@ -266,68 +227,51 @@ export default function Home() {
         </div>
       )}
 
-      {/* Add Product Modal */}
-      {isAdmin && addOpen && (
+      {/* Cart Drawer */}
+      {cartOpen && (
         <div className="modal-bg open visible"
-          onClick={e => { if (e.target === e.currentTarget) setAddOpen(false) }}>
-          <div className="modal">
+          onClick={e => { if (e.target === e.currentTarget) setCartOpen(false) }}>
+          <div className="modal" style={{maxWidth:420}}>
             <div className="modal-top">
-              <div className="modal-title">افزودن کالای جدید</div>
-              <button className="modal-close" onClick={() => setAddOpen(false)}>✕</button>
+              <div className="modal-title">🛒 سبد خرید</div>
+              <button className="modal-close" onClick={() => setCartOpen(false)}>✕</button>
             </div>
-            <div className="form-grid">
-              <div className="form-row">
-                <div className="field">
-                  <label>نام کالا</label>
-                  <input ref={addNameRef} type="text" value={addForm.name}
-                    onChange={e => setAddForm(f => ({...f, name:e.target.value}))}
-                    onKeyDown={e => e.key === 'Enter' && handleAdd()}
-                    placeholder="نام کالا" />
-                </div>
-                <div className="field">
-                  <label>موجودی اولیه</label>
-                  <input type="number" min={0} value={addForm.qty}
-                    onChange={e => setAddForm(f => ({...f, qty:Number(e.target.value)}))}
-                    style={{direction:'ltr',textAlign:'center'}} />
-                </div>
+
+            {cart.items.length === 0 ? (
+              <div className="empty-state" style={{padding:'40px 10px', boxShadow:'none'}}>
+                <span>🛒</span>سبد خرید شما خالی است
               </div>
-              <div className="form-row">
-                <div className="field">
-                  <label>دسته‌بندی</label>
-                  <select value={addForm.cat} onChange={e => {
-                    const c = e.target.value
-                    const firstSub = Object.keys(CATS[c]?.subcats || {})[0] || ''
-                    setAddForm(f => ({...f, cat:c, subcat:firstSub}))
-                  }}>
-                    {CAT_ORDER.map(k => (
-                      <option key={k} value={k}>{CATS[k].icon} {CATS[k].label}</option>
-                    ))}
-                  </select>
+            ) : (
+              <div className="form-grid">
+                {cart.items.map(it => (
+                  <div key={it.id} className="search-result-item" style={{borderRadius:'var(--r-chip)', border:'1px solid var(--hairline)'}}>
+                    <div style={{flex:1}}>
+                      <div className="sr-name">{it.name}</div>
+                      <div className="sr-sub">{it.price > 0 ? `${it.price.toLocaleString('fa-IR')} تومان` : 'قیمت پس از اتصال API'}</div>
+                    </div>
+                    <div className="stock-ctrl">
+                      <button className="qty-btn minus" onClick={() => cart.setQty(it.id, it.qty - 1)}>−</button>
+                      <div className="qty-box">{it.qty}</div>
+                      <button className="qty-btn" onClick={() => cart.setQty(it.id, it.qty + 1)}>+</button>
+                    </div>
+                    <button className="modal-close" onClick={() => cart.removeItem(it.id)} title="حذف">✕</button>
+                  </div>
+                ))}
+
+                <div className="summary-row" style={{borderTop:'1px solid var(--hairline)', paddingTop:12, marginTop:4}}>
+                  <span className="summary-label">جمع کل</span>
+                  <span className="summary-num">{cart.totalPrice.toLocaleString('fa-IR')} تومان</span>
                 </div>
-                <div className="field">
-                  <label>زیردسته</label>
-                  <select value={addForm.subcat}
-                    onChange={e => setAddForm(f => ({...f, subcat:e.target.value}))}>
-                    {Object.entries(subcatsForCat).map(([k,v]) => (
-                      <option key={k} value={k}>{v as string}</option>
-                    ))}
-                  </select>
+
+                <div className="modal-actions">
+                  <button className="btn-secondary" onClick={cart.clear}>خالی‌کردن سبد</button>
+                  <a className="btn-primary" style={{textAlign:'center'}} href="/checkout"
+                    onClick={e => { if (cart.items.length === 0) e.preventDefault() }}>
+                    ادامه و تسویه‌حساب
+                  </a>
                 </div>
               </div>
-              <div className="field">
-                <label>توضیح</label>
-                <input type="text" value={addForm.description}
-                  onChange={e => setAddForm(f => ({...f, description:e.target.value}))}
-                  placeholder="مثلاً: بسته‌بندی ۵۰۰ گرمی" />
-              </div>
-              {addError && <div className="modal-error">{addError}</div>}
-              <div className="modal-actions">
-                <button className="btn-secondary" onClick={() => setAddOpen(false)}>انصراف</button>
-                <button className="btn-primary" onClick={handleAdd} disabled={addLoading}>
-                  {addLoading ? 'در حال ذخیره…' : 'افزودن'}
-                </button>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       )}
@@ -417,16 +361,20 @@ export default function Home() {
           </div>
 
           <div className="header-actions">
+            <button className="header-btn" style={{position:'relative'}} onClick={() => setCartOpen(true)}>
+              🛒 سبد
+              {cart.totalCount > 0 && (
+                <span style={{
+                  position:'absolute', top:-6, left:-6, background:'var(--danger)', color:'#fff',
+                  fontSize:10, fontWeight:800, minWidth:17, height:17, borderRadius:'var(--r-pill)',
+                  display:'flex', alignItems:'center', justifyContent:'center', padding:'0 4px',
+                }}>{cart.totalCount}</span>
+              )}
+            </button>
             {role !== 'loading' && (
               <span className={`role-chip ${isAdmin?'admin':'visitor'}`}>
                 {isAdmin ? '👤 ادمین' : '👁 بازدیدکننده'}
               </span>
-            )}
-            {isAdmin && (
-              <div className={`sync-pill ${sync}`}>
-                <div className="sync-dot" style={{background:syncDot}} />
-                {sync === 'ok' ? 'ذخیره شد' : sync === 'pending' ? 'ذخیره…' : 'آفلاین'}
-              </div>
             )}
             {isAdmin
               ? <button className="header-btn" onClick={logout}>خروج</button>
@@ -509,12 +457,6 @@ export default function Home() {
                 : <>{CATS[activeCat]?.icon} {CATS[activeCat]?.label}</>
               }
             </h1>
-            {isAdmin && (
-              <button className="btn-add" onClick={() => setAddOpen(true)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-                افزودن کالا
-              </button>
-            )}
           </div>
 
           {!dbReady && <div className="empty-state"><span>⏳</span>در حال بارگذاری…</div>}
@@ -569,21 +511,10 @@ export default function Home() {
                                   <span className={`stock-badge ${badgeClass(st)}`}>
                                     {stockLabel(p.qty)}
                                   </span>
-                                  {isAdmin ? (
-                                    <div className="stock-ctrl">
-                                      <button className="qty-btn minus"
-                                        onClick={() => changeQty(p.id, -1)}
-                                        disabled={p.qty === 0}>−</button>
-                                      <div className={`qty-box ${qtyClass(st)}`}>{p.qty}</div>
-                                      <button className="qty-btn"
-                                        onClick={() => changeQty(p.id, +1)}>+</button>
-                                    </div>
-                                  ) : (
-                                    <div className={`qty-box ${qtyClass(st)}`}
-                                      style={{border:'none',background:'transparent',fontSize:14,fontWeight:700}}>
-                                      {p.qty}
-                                    </div>
-                                  )}
+                                  <button className="btn-add" style={{padding:'7px 14px',fontSize:12.5}}
+                                    onClick={() => addToCart(p)} disabled={p.qty === 0}>
+                                    🛒 افزودن
+                                  </button>
                                 </div>
                               </div>
                             </div>

@@ -12,6 +12,7 @@ export type Product = {
   subcat: string
   description: string
   qty: number
+  price?: number // ⚠️ فعلاً در Supabase وجود ندارد — تا اتصال واقعی API سبزافزار، 0 فرض می‌شود
   updated_at?: string
 }
 
