@@ -3,8 +3,6 @@ import Head from 'next/head'
 import { supabase, CATS, type Product } from '@/lib/supabase'
 import { useCart } from '@/lib/cart'
 
-type Role = 'loading' | 'visitor' | 'admin'
-
 function stockStatus(qty: number) { return qty === 0 ? 'out' : qty <= 3 ? 'low' : 'in' }
 function stockLabel(qty: number)  { return qty === 0 ? 'ناموجود' : qty <= 3 ? 'رو به اتمام' : 'موجود' }
 function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : st === 'low' ? 'badge-low' : 'badge-in' }
@@ -12,7 +10,6 @@ function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : st === '
 const CAT_ORDER = Object.keys(CATS)
 
 export default function Home() {
-  const [role, setRole]           = useState<Role>('loading')
   const [products, setProducts]   = useState<Product[]>([])
   const [activeCat, setActiveCat] = useState('all')
   const [dbReady, setDbReady]     = useState(false)
@@ -21,25 +18,11 @@ export default function Home() {
   const [cartOpen, setCartOpen]   = useState(false)
   const [toast, setToast]         = useState('')
   const [toastVis, setToastVis]   = useState(false)
-  const [loginOpen, setLoginOpen] = useState(false)
-  const [loginUser, setLoginUser] = useState('')
-  const [loginPass, setLoginPass] = useState('')
-  const [loginErr, setLoginErr]   = useState('')
-  const [loginLoading, setLoginLoading] = useState(false)
-  const [showPass, setShowPass]   = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const toastTimer   = useRef<ReturnType<typeof setTimeout>>()
   const searchRef    = useRef<HTMLInputElement>(null)
-  const loginUserRef = useRef<HTMLInputElement>(null)
   const cart = useCart()
-
-  // ── Session ──
-  useEffect(() => {
-    fetch('/api/auth/me').then(r => r.json())
-      .then(d => setRole(d.role === 'admin' ? 'admin' : 'visitor'))
-      .catch(() => setRole('visitor'))
-  }, [])
 
   // ── Supabase ──
   useEffect(() => {
@@ -60,7 +43,7 @@ export default function Home() {
   // ── Keyboard ──
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setSearchOpen(false); setCartOpen(false); setLoginOpen(false); setMobileMenuOpen(false) }
+      if (e.key === 'Escape') { setSearchOpen(false); setCartOpen(false); setMobileMenuOpen(false) }
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setSearchOpen(true) }
     }
     document.addEventListener('keydown', h)
@@ -68,40 +51,15 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    document.body.style.overflow = (searchOpen || cartOpen || loginOpen || mobileMenuOpen) ? 'hidden' : ''
+    document.body.style.overflow = (searchOpen || cartOpen || mobileMenuOpen) ? 'hidden' : ''
     if (searchOpen) setTimeout(() => searchRef.current?.focus(), 60)
-    if (loginOpen)  setTimeout(() => loginUserRef.current?.focus(), 60)
-  }, [searchOpen, cartOpen, loginOpen, mobileMenuOpen])
+  }, [searchOpen, cartOpen, mobileMenuOpen])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg); setToastVis(true)
     clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToastVis(false), 2800)
   }, [])
-
-  // ── Login ──
-  const handleLogin = useCallback(async () => {
-    if (!loginUser || !loginPass) { setLoginErr('لطفاً همه فیلدها را پر کنید'); return }
-    setLoginLoading(true); setLoginErr('')
-    try {
-      const res = await fetch('/api/auth/login', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ username: loginUser, password: loginPass }),
-      })
-      const data = await res.json()
-      if (!res.ok) { setLoginErr(data.error || 'خطای ورود'); return }
-      setRole('admin'); setLoginOpen(false)
-      setLoginUser(''); setLoginPass('')
-      showToast('خوش آمدید، ادمین 👋')
-    } catch { setLoginErr('خطا در اتصال') }
-    finally { setLoginLoading(false) }
-  }, [loginUser, loginPass, showToast])
-
-  const logout = useCallback(async () => {
-    await fetch('/api/auth/logout', { method:'POST' })
-    setRole('visitor')
-    showToast('از حساب ادمین خارج شدید')
-  }, [showToast])
 
   // ── Cart ──
   // ⚠️ موجودی/قیمت فعلاً از Supabase میاد (هنوز به API سبزافزار وصل نشده)،
@@ -114,8 +72,6 @@ export default function Home() {
   }, [cart, showToast])
 
   // ── Derived ──
-  const isAdmin = role === 'admin'
-
   const displayCats  = activeCat === 'all'
     ? CAT_ORDER.filter(c => products.some(p => p.cat === c))
     : [activeCat]
@@ -177,52 +133,6 @@ export default function Home() {
                 })}
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Login Modal */}
-      {loginOpen && (
-        <div className="modal-bg open visible"
-          onClick={e => { if (e.target === e.currentTarget) setLoginOpen(false) }}>
-          <div className="modal" style={{maxWidth:360}}>
-            <div className="modal-top">
-              <div>
-                <div className="modal-title">ورود ادمین</div>
-                <div style={{fontSize:13,color:'var(--text-3)',marginTop:4}}>فقط ادمین می‌تواند موجودی را تغییر دهد</div>
-              </div>
-              <button className="modal-close" onClick={() => setLoginOpen(false)}>✕</button>
-            </div>
-            <div className="form-grid">
-              <div className="field">
-                <label>نام کاربری</label>
-                <input ref={loginUserRef} type="text" value={loginUser}
-                  onChange={e => setLoginUser(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleLogin()}
-                  placeholder="admin" autoComplete="username" />
-              </div>
-              <div className="field">
-                <label>رمز عبور</label>
-                <div style={{position:'relative'}}>
-                  <input type={showPass?'text':'password'} value={loginPass}
-                    onChange={e => setLoginPass(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && handleLogin()}
-                    placeholder="••••••••" autoComplete="current-password"
-                    style={{paddingLeft:44}} />
-                  <button type="button" onClick={() => setShowPass(s => !s)}
-                    style={{position:'absolute',left:12,top:'50%',transform:'translateY(-50%)',border:'none',background:'none',cursor:'pointer',color:'var(--text-3)',fontSize:16,padding:4}}>
-                    {showPass ? '🙈' : '👁'}
-                  </button>
-                </div>
-              </div>
-              {loginErr && <div className="modal-error">{loginErr}</div>}
-              <div className="modal-actions">
-                <button className="btn-secondary" onClick={() => setLoginOpen(false)}>انصراف</button>
-                <button className="btn-primary" onClick={handleLogin} disabled={loginLoading}>
-                  {loginLoading ? 'در حال ورود…' : 'ورود به سیستم'}
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}
@@ -371,15 +281,6 @@ export default function Home() {
                 }}>{cart.totalCount}</span>
               )}
             </button>
-            {role !== 'loading' && (
-              <span className={`role-chip ${isAdmin?'admin':'visitor'}`}>
-                {isAdmin ? '👤 ادمین' : '👁 بازدیدکننده'}
-              </span>
-            )}
-            {isAdmin
-              ? <button className="header-btn" onClick={logout}>خروج</button>
-              : <button className="header-btn primary" onClick={() => setLoginOpen(true)}>ورود ادمین</button>
-            }
           </div>
         </div>
 
