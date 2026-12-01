@@ -455,3 +455,21 @@ footer {
   .modal { padding: 18px 16px 16px; }
   .form-row { grid-template-columns: 1fr; }
 }
+.referral-box {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: var(--r-md);
+  background: var(--green-4);
+  border: 1px dashed var(--green-3);
+  text-align: center;
+}
+.referral-box .referral-label { font-size: 12.5px; color: var(--green-1); margin-bottom: 8px; font-weight: 600; }
+.referral-box .referral-code {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  direction: ltr;
+  color: var(--green-1);
+  margin-bottom: 10px;
+}
+.referral-box .referral-hint { font-size: 12px; color: var(--text-3); line-height: 1.7; margin-top: 10px; }
