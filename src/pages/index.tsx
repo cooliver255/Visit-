@@ -368,7 +368,48 @@ export default function Home() {
             const catProds = displayProds.filter(p => p.cat === catKey)
             if (catProds.length === 0) return null
 
-            // group by subcat
+            // ── نمای «همه»: هر دسته یک ردیف افقیِ قابل‌اسکرول، با دکمه‌ی «مشاهده همه» ──
+            if (activeCat === 'all') {
+              return (
+                <div key={catKey} className="cat-row-block">
+                  <div className="cat-row-header">
+                    <span className="cat-row-icon">{ci.icon}</span>
+                    <span className="cat-row-name">{ci.label}</span>
+                    <span className="cat-row-badge">{catProds.length} کالا</span>
+                    <button className="cat-row-more" onClick={() => setActiveCat(catKey)}>
+                      مشاهده همه ←
+                    </button>
+                  </div>
+                  <div className="cat-row-scroll">
+                    {catProds.map(p => {
+                      const st = stockStatus(p.qty)
+                      return (
+                        <div key={p.id} className="product-card">
+                          <div className="product-card-art">
+                            <span style={{fontSize:44,userSelect:'none'}}>{ci.icon}</span>
+                            {st === 'out' && <div className="card-out-overlay">ناموجود</div>}
+                          </div>
+                          <div className="product-card-body">
+                            <div className="product-card-name">{p.name}</div>
+                            <div className="product-card-desc">{p.description || ci.label}</div>
+                            <div className="product-card-footer">
+                              <span className={`stock-badge ${badgeClass(st)}`}>{stockLabel(p.qty)}</span>
+                              <button className="btn-add" style={{padding:'7px 14px',fontSize:12.5}}
+                                onClick={() => addToCart(p)} disabled={p.qty === 0}>
+                                🛒 افزودن
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            }
+
+            // ── نمای یک دسته‌ی مشخص (بعد از زدن «مشاهده همه» یا انتخاب از نوار بالا):
+            //    همان گروه‌بندیِ قبلی بر اساس زیردسته، به‌صورت گرید ──
             const subcatGroups: Record<string, Product[]> = {}
             catProds.forEach(p => {
               const sc = p.subcat || 'other'
@@ -378,14 +419,6 @@ export default function Home() {
 
             return (
               <div key={catKey} className="cat-block">
-                {activeCat === 'all' && (
-                  <div className="cat-block-header">
-                    <span className="cat-block-icon">{ci.icon}</span>
-                    <span className="cat-block-name">{ci.label}</span>
-                    <span className="cat-block-badge">{catProds.length} کالا</span>
-                  </div>
-                )}
-
                 {Object.entries(subcatGroups).map(([sc, items]) => {
                   const scLabel = ci.subcats[sc] || sc
                   return (
