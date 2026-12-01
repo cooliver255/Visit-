@@ -8,9 +8,16 @@ export default function Checkout() {
   const router = useRouter()
   const [form, setForm] = useState({ firstName: '', lastName: '', mobileNo: '', isMale: true })
   const [deliveryType, setDeliveryType] = useState<0 | 1>(0)
+  const [referralCode, setReferralCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [done, setDone] = useState<{ factorId: number } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [done, setDone] = useState<{
+    factorId: number
+    discountApplied: boolean
+    totalAfterDiscount: number
+    referralCode: string
+  } | null>(null)
 
   const handleSubmit = async () => {
     if (!form.firstName.trim() || !form.lastName.trim() || !form.mobileNo.trim()) {
@@ -32,11 +39,17 @@ export default function Checkout() {
             UnitPrice: it.price,
           })),
           deliveryType,
+          referralCode: referralCode.trim() || undefined,
         }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error || 'خطا در ثبت سفارش'); return }
-      setDone({ factorId: data.factorId })
+      setDone({
+        factorId: data.factorId,
+        discountApplied: Boolean(data.discountApplied),
+        totalAfterDiscount: data.totalAfterDiscount,
+        referralCode: data.referralCode || '',
+      })
       cart.clear()
     } catch {
       setError('خطا در اتصال به سرور')
@@ -58,8 +71,38 @@ export default function Checkout() {
           {done ? (
             <>
               <div className="login-title">سفارش ثبت شد ✅</div>
-              <div className="login-sub">شماره فاکتور: {done.factorId}</div>
-              <button className="btn-primary" onClick={() => router.push('/')}>بازگشت به فروشگاه</button>
+              <div className="login-sub">
+                شماره فاکتور: {done.factorId}
+                {done.discountApplied && (
+                  <>
+                    <br />
+                    تخفیف اعمال شد — مبلغ نهایی: {Math.round(done.totalAfterDiscount).toLocaleString('fa-IR')} تومان
+                  </>
+                )}
+              </div>
+
+              {done.referralCode && (
+                <div className="referral-box">
+                  <div className="referral-label">این کد رو به دوستانت بده 🎁</div>
+                  <div className="referral-code">{done.referralCode}</div>
+                  <button className="btn-secondary" onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(done.referralCode)
+                      setCopied(true)
+                      setTimeout(() => setCopied(false), 2000)
+                    } catch { /* کپی خودکار پشتیبانی نشد — کاربر دستی کپی می‌کند */ }
+                  }}>
+                    {copied ? 'کپی شد ✅' : 'کپی کد'}
+                  </button>
+                  <div className="referral-hint">
+                    هر وقت یکی با این کد خرید کنه، ۱۵٪ تخفیف می‌گیره و یک پورسانت برای تو ثبت می‌شه.
+                  </div>
+                </div>
+              )}
+
+              <button className="btn-primary" onClick={() => router.push('/')} style={{ marginTop: 18 }}>
+                بازگشت به فروشگاه
+              </button>
             </>
           ) : (
             <>
@@ -92,6 +135,12 @@ export default function Checkout() {
                     <option value={0}>تحویل حضوری</option>
                     <option value={1}>ارسال به آدرس</option>
                   </select>
+                </div>
+                <div className="field">
+                  <label>کد تخفیف (اختیاری)</label>
+                  <input type="text" value={referralCode} style={{ direction: 'ltr', textAlign: 'right' }}
+                    onChange={e => setReferralCode(e.target.value.toUpperCase())}
+                    placeholder="اگر کسی کد تخفیفش رو بهت داده، اینجا وارد کن" />
                 </div>
 
                 {error && <div className="modal-error">{error}</div>}
