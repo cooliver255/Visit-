@@ -7,13 +7,17 @@ import {
   REFERRAL_DISCOUNT_PERCENT,
   type ValidatedReferral,
 } from '@/lib/referral'
+import { getSessionFromCookieHeader } from '@/lib/session'
 
 /**
- * نهایی‌کردن سفارش: در صورت نیاز مشتری جدید ثبت می‌کند، سپس فاکتور فروش نهایی ثبت می‌کند.
+ * نهایی‌کردن سفارش: فاکتور فروش نهایی ثبت می‌کند.
+ *
+ * ✅ از این به بعد مشتری باید لاگین‌کرده باشد (سیستم ورود با بله) —
+ * نام/نام‌خانوادگی/موبایل دیگر از کلاینت گرفته نمی‌شود، از Session امن
+ * سمت سرور خوانده می‌شود تا کسی نتواند جای شخص دیگری سفارش ثبت کند.
  *
  * Body:
  * {
- *   customer: { firstName, lastName, mobileNo, email?, isMale, nationalCode? },
  *   items: { GoodId, GoodCode, Quantity, UnitPrice, DiscountPercent? }[],
  *   deliveryType: 0 | 1,   // 0 = تحویل حضوری، 1 = ارسالی
  *   referralCode?: string  // کد معرف/تخفیفِ اختیاری — سیستم همکاری در فروش
@@ -21,36 +25,27 @@ import {
  *
  * ✅ سیستم کد تخفیف/معرف: اگر referralCode معتبر باشد، REFERRAL_DISCOUNT_PERCENT
  * به کل سفارش تخفیف داده می‌شود و بعد از ثبت موفق فاکتور، یک پورسانت برای
- * صاحبِ کد در جدول referral_commissions (Supabase) ثبت می‌شود. چون API
- * سبزافزار Endpointی برای کیف‌پول/واریز خودکار ندارد، واریز پورسانت دستی
- * توسط فروشگاه انجام می‌شود (نگاه کن: src/lib/referral.ts).
+ * صاحبِ کد در جدول referral_commissions (Supabase) ثبت می‌شود. واریز پورسانت
+ * دستی توسط فروشگاه انجام می‌شود (نگاه کن: src/lib/referral.ts).
  *
- * ✅ طبق تأیید صریح تیم دیتابیس (حژبر)، از AddHistFactor استفاده می‌شود
- * (نه AddFactor) — هر سفارش مستقیماً به‌عنوان فاکتور فروش نهایی ثبت می‌شود.
+ * ✅ طبق تأیید صریح تیم دیتابیس (حژبر)، از AddHistFactor استفاده می‌شود.
  *
- * ⚠️ نکته‌ی هنوز بازمانده: این کد فرض می‌کند LocationCode مورد نیاز
- * AddHistFactor همان کد محلی است که برای branchCode استفاده می‌شود
- * (ERP_BRANCH_CODE). اگر این دو مقدار جدا باشند، باید env var جداگانه
- * (مثلاً ERP_LOCATION_CODE) اضافه شود — این را از تیم دیتابیس بپرس.
- *
- * ⚠️ نکته‌ی باز دیگر: این‌که مشتری «جدید» است یا نه هنوز روشن نیست
- * (آیا باید قبلش جستجو کنیم، یا AddCustomer خودش رکورد تکراری نمی‌سازد؟) —
- * فعلاً این کد همیشه AddCustomer را صدا می‌زند؛ باید با پاسخ تیم اصلاح شود.
- *
- * ⚠️ هنوز با سرور واقعی تست نشده (پورت هنوز توسط IT باز نشده).
+ * ⚠️ نکته‌ی هنوز بازمانده: فرض شده LocationCode همان ERP_BRANCH_CODE است —
+ * نیاز به تأیید تیم دیتابیس دارد.
+ * ⚠️ هنوز با سرور واقعی ERP تست نشده (در انتظار اطلاعات از حژبر/IT).
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).end()
+
+  const me = getSessionFromCookieHeader(req.headers.cookie)
+  if (!me) return res.status(401).json({ error: 'ابتدا باید وارد حساب کاربری شوید.' })
 
   if (!erpConfigured()) {
     return res.status(503).json({ error: 'سرویس سبزافزار هنوز پیکربندی نشده.' })
   }
 
-  const { customer, items, deliveryType, referralCode } = req.body ?? {}
+  const { items, deliveryType, referralCode } = req.body ?? {}
 
-  if (!customer?.firstName || !customer?.lastName || !customer?.mobileNo) {
-    return res.status(400).json({ error: 'اطلاعات مشتری ناقص است (نام، نام‌خانوادگی، شماره موبایل الزامی است).' })
-  }
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'سبد خرید خالی است.' })
   }
@@ -59,7 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let referral: ValidatedReferral | null = null
   if (referralCode && String(referralCode).trim()) {
     try {
-      referral = await validateReferralCode(String(referralCode), customer.mobileNo)
+      referral = await validateReferralCode(String(referralCode), me.mobile)
     } catch (e: any) {
       return res.status(400).json({ error: e.message || 'کد تخفیف نامعتبر است' })
     }
@@ -68,12 +63,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     const customerRes = await addCustomer({
-      firstName: customer.firstName,
-      lastName: customer.lastName,
-      mobileNo: customer.mobileNo,
-      email: customer.email,
-      isMale: Boolean(customer.isMale),
-      nationalCode: customer.nationalCode,
+      firstName: me.firstName,
+      lastName: me.lastName,
+      mobileNo: me.mobile,
+      isMale: true,
       introducerMobileNo: referral?.ownerMobile,
     })
 
@@ -131,8 +124,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     let newReferralCode = ''
     try {
       newReferralCode = await getOrCreateReferralCodeForCustomer(
-        `${customer.firstName} ${customer.lastName}`,
-        customer.mobileNo
+        `${me.firstName} ${me.lastName}`,
+        me.mobile
       )
     } catch (e) {
       console.error('خطا در ساخت کد تخفیف جدید برای خریدار:', e)
