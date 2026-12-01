@@ -281,6 +281,12 @@ export default function Home() {
                 }}>{cart.totalCount}</span>
               )}
             </button>
+            <button className="header-btn" title="خروج از حساب" onClick={async () => {
+              await fetch('/api/auth/logout', { method: 'POST' })
+              window.location.href = '/login'
+            }}>
+              خروج
+            </button>
           </div>
         </div>
 

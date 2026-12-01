@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import Head from 'next/head'
 import { useCart } from '@/lib/cart'
 
+type Me = { mobile: string; firstName: string; lastName: string }
+
 export default function Checkout() {
   const cart = useCart()
   const router = useRouter()
-  const [form, setForm] = useState({ firstName: '', lastName: '', mobileNo: '', isMale: true })
+  const [me, setMe] = useState<Me | null>(null)
   const [deliveryType, setDeliveryType] = useState<0 | 1>(0)
   const [referralCode, setReferralCode] = useState('')
   const [loading, setLoading] = useState(false)
@@ -19,11 +21,17 @@ export default function Checkout() {
     referralCode: string
   } | null>(null)
 
+  // اطلاعات کاربر لاگین‌کرده رو بگیر (دیگه لازم نیست دوباره نام/موبایل بپرسیم)
+  useEffect(() => {
+    fetch('/api/auth/me').then(async res => {
+      if (!res.ok) { router.push('/login'); return }
+      setMe(await res.json())
+    })
+  }, [router])
+
   const handleSubmit = async () => {
-    if (!form.firstName.trim() || !form.lastName.trim() || !form.mobileNo.trim()) {
-      setError('نام، نام‌خانوادگی و شماره موبایل الزامی است'); return
-    }
     if (cart.items.length === 0) { setError('سبد خرید خالی است'); return }
+    if (!me) { setError('ابتدا وارد شوید'); return }
 
     setLoading(true); setError('')
     try {
@@ -31,7 +39,6 @@ export default function Checkout() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customer: form,
           items: cart.items.map(it => ({
             GoodId: 0, // ⚠️ موقتاً صفر — تا اتصال واقعی API، شناسه واقعی کالا نداریم
             GoodCode: it.id,
@@ -90,7 +97,7 @@ export default function Checkout() {
                       await navigator.clipboard.writeText(done.referralCode)
                       setCopied(true)
                       setTimeout(() => setCopied(false), 2000)
-                    } catch { /* کپی خودکار پشتیبانی نشد — کاربر دستی کپی می‌کند */ }
+                    } catch { /* کپی خودکار پشتیبانی نشد */ }
                   }}>
                     {copied ? 'کپی شد ✅' : 'کپی کد'}
                   </button>
@@ -108,27 +115,11 @@ export default function Checkout() {
             <>
               <div className="login-title">تکمیل سفارش</div>
               <div className="login-sub">
+                {me && <>خریدار: {me.firstName} {me.lastName} ({me.mobile})<br /></>}
                 {cart.items.length} قلم کالا — جمع کل: {cart.totalPrice.toLocaleString('fa-IR')} تومان
               </div>
 
               <div className="login-form">
-                <div className="form-row">
-                  <div className="field">
-                    <label>نام</label>
-                    <input type="text" value={form.firstName}
-                      onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))} />
-                  </div>
-                  <div className="field">
-                    <label>نام‌خانوادگی</label>
-                    <input type="text" value={form.lastName}
-                      onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))} />
-                  </div>
-                </div>
-                <div className="field">
-                  <label>شماره موبایل</label>
-                  <input type="text" value={form.mobileNo} style={{ direction: 'ltr', textAlign: 'right' }}
-                    onChange={e => setForm(f => ({ ...f, mobileNo: e.target.value }))} placeholder="09xxxxxxxxx" />
-                </div>
                 <div className="field">
                   <label>نحوه تحویل</label>
                   <select value={deliveryType} onChange={e => setDeliveryType(Number(e.target.value) as 0 | 1)}>
@@ -136,6 +127,13 @@ export default function Checkout() {
                     <option value={1}>ارسال به آدرس</option>
                   </select>
                 </div>
+
+                <div className="referral-explain">
+                  🎁 با این خرید یک <b>کد تخفیف</b> می‌گیری که مالِ خودت نیست — باید بدیش به آشناهات.
+                  وقتی اون‌ها با این کد خرید کنن، <b>۱۵٪ تخفیف</b> می‌گیرن و یک <b>پورسانت</b> از خریدشون
+                  برای تو ثبت می‌شه. اگه خودت از یکی کد گرفتی، همین‌جا واردش کن:
+                </div>
+
                 <div className="field">
                   <label>کد تخفیف (اختیاری)</label>
                   <input type="text" value={referralCode} style={{ direction: 'ltr', textAlign: 'right' }}
