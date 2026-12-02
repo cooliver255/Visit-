@@ -7,6 +7,9 @@ import { NextRequest, NextResponse } from 'next/server'
  * /api/auth/me و در خود API Route های مهم مثل checkout انجام می‌شه.)
  */
 const PUBLIC_PATHS = ['/login']
+// فایل‌های استاتیکِ پوشه‌ی public (عکس‌ها، آیکون‌ها و...) — این‌ها نباید پشت لاگین قفل بشن،
+// وگرنه دقیقاً توی خودِ صفحه‌ی ورود (که هنوز کوکی نداری) شکسته نشون داده می‌شن.
+const STATIC_FILE_RE = /\.(png|jpe?g|gif|svg|ico|webp|avif|css|js|map|woff2?|ttf)$/i
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
@@ -15,7 +18,7 @@ export function middleware(req: NextRequest) {
     PUBLIC_PATHS.includes(pathname) ||
     pathname.startsWith('/api') ||
     pathname.startsWith('/_next') ||
-    pathname === '/favicon.ico'
+    STATIC_FILE_RE.test(pathname)
 
   if (isPublic) return NextResponse.next()
 
