@@ -88,9 +88,10 @@ export default function Home() {
   return (
     <>
       <Head>
-        <title>فروشگاه — کاتالوگ محصولات</title>
+        <title>Blinket — فروشگاه آنلاین</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>" />
+        <link rel="icon" href="/favicon-32.png" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </Head>
 
       {/* Loading */}
@@ -149,7 +150,8 @@ export default function Home() {
 
             {cart.items.length === 0 ? (
               <div className="empty-state" style={{padding:'40px 10px', boxShadow:'none'}}>
-                <span>🛒</span>سبد خرید شما خالی است
+                <img src="/mascot-bag.png" alt="" />
+                سبد خرید شما خالی است
               </div>
             ) : (
               <div className="form-grid">
@@ -259,8 +261,8 @@ export default function Home() {
           </button>
 
           <div className="header-brand">
-            <div className="brand-logo">🛒</div>
-            <div className="brand-name">کاتالوگ</div>
+            <div className="brand-logo"><img src="/logo-icon.png" alt="Blinket" /></div>
+            <div className="brand-name">Blinket</div>
           </div>
 
           <div className="header-search">
@@ -357,6 +359,19 @@ export default function Home() {
 
         {/* MAIN */}
         <main className="main">
+          {activeCat === 'all' && (
+            <div className="hero-banner">
+              <div className="hero-text">
+                <div className="hero-eyebrow">🧡 Blinket</div>
+                <div className="hero-title">خریدت رو به <b>Blinket</b> بسپار</div>
+                <div className="hero-sub">سریع، مطمئن، و با یه پاندای خوش‌قول کنارت تا در خونه‌ت 🧡</div>
+              </div>
+              <div className="hero-mascot">
+                <img src="/mascot-hero.png" alt="Blinket" />
+              </div>
+            </div>
+          )}
+
           <div className="main-header">
             <h1 className="main-title">
               {activeCat === 'all'
@@ -367,17 +382,23 @@ export default function Home() {
           </div>
 
           {!dbReady && <div className="empty-state"><span>⏳</span>در حال بارگذاری…</div>}
-          {dbReady && displayProds.length === 0 && <div className="empty-state"><span>📭</span>کالایی یافت نشد</div>}
+          {dbReady && displayProds.length === 0 && (
+            <div className="empty-state">
+              <img src="/mascot-question.png" alt="" />
+              کالایی یافت نشد
+            </div>
+          )}
 
-          {displayCats.map(catKey => {
+          {displayCats.map((catKey, catIdx) => {
             const ci = CATS[catKey] || {label:catKey, icon:'📦', subcats:{}}
             const catProds = displayProds.filter(p => p.cat === catKey)
             if (catProds.length === 0) return null
 
-            // ── نمای «همه»: هر دسته یک ردیف افقیِ قابل‌اسکرول، با دکمه‌ی «مشاهده همه» ──
+            // ── نمای «همه»: هر دسته یک ردیف افقیِ قابل‌اسکرول روی یک پنل رنگی، با دکمه‌ی «مشاهده همه» ──
             if (activeCat === 'all') {
+              const palClass = `cat-row-pal-${catIdx % 4}`
               return (
-                <div key={catKey} className="cat-row-block">
+                <div key={catKey} className={`cat-row-block ${palClass}`}>
                   <div className="cat-row-header">
                     <span className="cat-row-icon">{ci.icon}</span>
                     <span className="cat-row-name">{ci.label}</span>

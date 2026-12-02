@@ -84,12 +84,13 @@ export default function Login() {
 
   return (
     <>
-      <Head><title>ورود — کاتالوگ محصولات</title></Head>
+      <Head><title>ورود — Blinket</title></Head>
       <div className="login-page">
         <div className="login-card" style={{ maxWidth: 420 }}>
+          <img src="/mascot-hero.png" alt="Blinket" className="login-mascot" />
           <div className="login-brand">
-            <div className="brand-mark">🛍️</div>
-            <div className="brand-name">ورود به فروشگاه</div>
+            <div className="brand-mark"><img src="/logo-icon.png" alt="" /></div>
+            <div className="brand-name">Blinket</div>
           </div>
 
           {step === 'mobile' && (

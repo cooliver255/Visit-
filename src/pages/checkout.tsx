@@ -67,11 +67,11 @@ export default function Checkout() {
 
   return (
     <>
-      <Head><title>تسویه‌حساب — کاتالوگ محصولات</title></Head>
+      <Head><title>تسویه‌حساب — Blinket</title></Head>
       <div className="login-page">
         <div className="login-card" style={{ maxWidth: 440 }}>
           <div className="login-brand">
-            <div className="brand-mark">🧾</div>
+            <div className="brand-mark"><img src="/logo-icon.png" alt="" /></div>
             <div className="brand-name">تسویه‌حساب</div>
           </div>
 
@@ -90,6 +90,7 @@ export default function Checkout() {
 
               {done.referralCode && (
                 <div className="referral-box">
+                  <img src="/mascot-cool.png" alt="" className="referral-mascot" />
                   <div className="referral-label">این کد رو به دوستانت بده 🎁</div>
                   <div className="referral-code">{done.referralCode}</div>
                   <button className="btn-secondary" onClick={async () => {
