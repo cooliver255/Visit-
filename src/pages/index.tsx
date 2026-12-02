@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import Head from 'next/head'
 import { supabase, CATS, type Product } from '@/lib/supabase'
 import { useCart } from '@/lib/cart'
+import { CategoryIcon } from '@/lib/categoryIcons'
 
 function stockStatus(qty: number) { return qty === 0 ? 'out' : qty <= 3 ? 'low' : 'in' }
 function stockLabel(qty: number)  { return qty === 0 ? 'ناموجود' : qty <= 3 ? 'رو به اتمام' : 'موجود' }
@@ -123,7 +124,7 @@ export default function Home() {
                   const ci = CATS[p.cat] || {icon:'📦',label:p.cat,subcats:{}}
                   return (
                     <div key={p.id} className="search-result-item">
-                      <span className="sr-icon">{ci.icon}</span>
+                      <span className="sr-icon"><CategoryIcon cat={p.cat} size={22} /></span>
                       <div>
                         <div className="sr-name">{p.name}</div>
                         <div className="sr-sub">{ci.label} · {ci.subcats[p.subcat] || p.subcat}</div>
@@ -236,7 +237,7 @@ export default function Home() {
                     background: activeCat===k ? 'var(--green-4)' : 'transparent',
                     color: activeCat===k ? 'var(--green-1)' : 'var(--text-2)',
                   }}>
-                  <span>{CATS[k].icon}</span>
+                  <span><CategoryIcon cat={k} size={18} /></span>
                   <span style={{flex:1}}>{CATS[k].label}</span>
                   <span style={{
                     fontSize:11,fontWeight:700,
@@ -303,8 +304,9 @@ export default function Home() {
               if (count === 0) return null
               return (
                 <button key={k} className={`nav-cat${activeCat===k?' active':''}`}
-                  onClick={() => setActiveCat(k)}>
-                  {CATS[k].icon} {CATS[k].label}
+                  onClick={() => setActiveCat(k)}
+                  style={{display:'inline-flex', alignItems:'center', gap:6}}>
+                  <CategoryIcon cat={k} size={15} /> {CATS[k].label}
                 </button>
               )
             })}
@@ -348,7 +350,7 @@ export default function Home() {
               return (
                 <div key={k} className={`cat-item${activeCat===k?' active':''}`}
                   onClick={() => setActiveCat(k)}>
-                  <span className="cat-item-icon">{CATS[k].icon}</span>
+                  <span className="cat-item-icon"><CategoryIcon cat={k} size={17} /></span>
                   <span className="cat-item-label">{CATS[k].label}</span>
                   <span className="cat-item-count">{count}</span>
                 </div>
@@ -376,7 +378,7 @@ export default function Home() {
             <h1 className="main-title">
               {activeCat === 'all'
                 ? <><span>{products.length}</span> کالا در {CAT_ORDER.filter(c=>products.some(p=>p.cat===c)).length} دسته</>
-                : <>{CATS[activeCat]?.icon} {CATS[activeCat]?.label}</>
+                : <><CategoryIcon cat={activeCat} size={22} /> {CATS[activeCat]?.label}</>
               }
             </h1>
           </div>
@@ -400,7 +402,7 @@ export default function Home() {
               return (
                 <div key={catKey} className={`cat-row-block ${palClass}`}>
                   <div className="cat-row-header">
-                    <span className="cat-row-icon">{ci.icon}</span>
+                    <span className="cat-row-icon"><CategoryIcon cat={catKey} size={19} /></span>
                     <span className="cat-row-name">{ci.label}</span>
                     <span className="cat-row-badge">{catProds.length} کالا</span>
                     <button className="cat-row-more" onClick={() => setActiveCat(catKey)}>
@@ -413,7 +415,7 @@ export default function Home() {
                       return (
                         <div key={p.id} className="product-card">
                           <div className="product-card-art">
-                            <span style={{fontSize:44,userSelect:'none'}}>{ci.icon}</span>
+                            <CategoryIcon cat={catKey} size={34} />
                             {st === 'out' && <div className="card-out-overlay">ناموجود</div>}
                           </div>
                           <div className="product-card-body">
@@ -458,7 +460,7 @@ export default function Home() {
                             <div key={p.id} className="product-card">
                               {/* Art */}
                               <div className="product-card-art">
-                                <span style={{fontSize:44,userSelect:'none'}}>{ci.icon}</span>
+                                <CategoryIcon cat={catKey} size={34} />
                                 {st === 'out' && (
                                   <div className="card-out-overlay">ناموجود</div>
                                 )}
