@@ -13,6 +13,7 @@ export default function Checkout() {
   const [referralCode, setReferralCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [comingSoon, setComingSoon] = useState(false)
   const [copied, setCopied] = useState(false)
   const [done, setDone] = useState<{
     factorId: number
@@ -29,40 +30,13 @@ export default function Checkout() {
     })
   }, [router])
 
-  const handleSubmit = async () => {
+  // ⚠️ ثبت سفارش هنوز به ERP وصل نیست (بحث فاکتور جداگانه حل می‌شه).
+  // فعلاً به‌جای تلاش برای ثبت واقعی و نمایش خطای فنی، یه پیام «به‌زودی» نشون می‌دیم.
+  const handleSubmit = () => {
     if (cart.items.length === 0) { setError('سبد خرید خالی است'); return }
     if (!me) { setError('ابتدا وارد شوید'); return }
-
-    setLoading(true); setError('')
-    try {
-      const res = await fetch('/api/erp/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          items: cart.items.map(it => ({
-            GoodId: 0, // ⚠️ موقتاً صفر — تا اتصال واقعی API، شناسه واقعی کالا نداریم
-            GoodCode: it.id,
-            Quantity: it.qty,
-            UnitPrice: it.price,
-          })),
-          deliveryType,
-          referralCode: referralCode.trim() || undefined,
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) { setError(data.error || 'خطا در ثبت سفارش'); return }
-      setDone({
-        factorId: data.factorId,
-        discountApplied: Boolean(data.discountApplied),
-        totalAfterDiscount: data.totalAfterDiscount,
-        referralCode: data.referralCode || '',
-      })
-      cart.clear()
-    } catch {
-      setError('خطا در اتصال به سرور')
-    } finally {
-      setLoading(false)
-    }
+    setError('')
+    setComingSoon(true)
   }
 
   return (
@@ -75,7 +49,19 @@ export default function Checkout() {
             <div className="brand-name">تسویه‌حساب</div>
           </div>
 
-          {done ? (
+          {comingSoon ? (
+            <>
+              <div className="login-title">به‌زودی 🚀</div>
+              <div className="login-sub">
+                امکان ثبت سفارش هنوز فعال نشده و به‌زودی اضافه می‌شه.
+                <br />
+                فعلاً می‌تونی محصولات و موجودی رو مرور کنی.
+              </div>
+              <button className="btn-primary" onClick={() => router.push('/')} style={{ marginTop: 18 }}>
+                بازگشت به فروشگاه
+              </button>
+            </>
+          ) : done ? (
             <>
               <div className="login-title">سفارش ثبت شد ✅</div>
               <div className="login-sub">
