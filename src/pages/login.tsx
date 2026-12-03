@@ -115,8 +115,9 @@ export default function Login() {
             <>
               <div className="login-title">کد را وارد کن</div>
               <div className="login-sub">
-                اپ بله باز شد و بات پیام داد. اگه باز نشد،{' '}
-                <a href={baleUrl} target="_blank" rel="noreferrer">اینجا رو بزن</a>.
+                اپ بله باز شد. توی چت با ربات، روی دکمه‌ی «اشتراک‌گذاری شماره تماس» بزن
+                تا کدت بیاد (اگه اپ باز نشد،{' '}
+                <a href={baleUrl} target="_blank" rel="noreferrer">اینجا رو بزن</a>).
                 بعد از گرفتن کد، همین‌جا واردش کن.
               </div>
               <div className="login-form">
