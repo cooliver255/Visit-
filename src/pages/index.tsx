@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import Head from 'next/head'
-import { supabase, CATS, type Product } from '@/lib/supabase'
+import { CATS, type Product } from '@/lib/supabase'
 import { useCart } from '@/lib/cart'
 import { CategoryIcon } from '@/lib/categoryIcons'
 
@@ -25,21 +25,27 @@ export default function Home() {
   const searchRef    = useRef<HTMLInputElement>(null)
   const cart = useCart()
 
-  // ── Supabase ──
-  useEffect(() => {
-    supabase.from('products').select('*').order('cat')
-      .then(({ data }) => { if (data) { setProducts(data); setDbReady(true) } })
-    const ch = supabase.channel('products-rt')
-      .on('postgres_changes', { event:'*', schema:'public', table:'products' }, pl => {
-        if (pl.eventType === 'UPDATE')
-          setProducts(prev => prev.map(p => p.id === (pl.new as Product).id ? {...p,...(pl.new as Product)} : p))
-        else if (pl.eventType === 'INSERT')
-          setProducts(prev => [...prev, pl.new as Product])
-        else if (pl.eventType === 'DELETE')
-          setProducts(prev => prev.filter(p => p.id !== (pl.old as Product).id))
-      }).subscribe()
-    return () => { supabase.removeChannel(ch) }
+  // ── موجودی زنده از سبزافزار (ERP) ──
+  // به‌جای خوندن مستقیم از جدول products توی Supabase (داده‌ی تستی)، موجودی
+  // و قیمت واقعی رو از /api/erp/products می‌گیریم که خودش از ERP + متادیتای
+  // دسته‌بندی/توضیحات Supabase ترکیب می‌کنه.
+  const loadProducts = useCallback(() => {
+    fetch('/api/erp/products')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data.products)) { setProducts(data.products); setDbReady(true) }
+        else if (data.error) console.error('خطا در دریافت موجودی از ERP:', data.error)
+      })
+      .catch(err => console.error('خطا در دریافت موجودی از ERP:', err))
   }, [])
+
+  useEffect(() => {
+    loadProducts()
+    // هر ۳۰ ثانیه موجودی رو تازه می‌کنیم (جایگزین Realtime قبلی که فقط روی
+    // جدول محلی Supabase کار می‌کرد، نه روی داده‌ی زنده‌ی ERP)
+    const interval = setInterval(loadProducts, 30_000)
+    return () => clearInterval(interval)
+  }, [loadProducts])
 
   // ── Keyboard ──
   useEffect(() => {
