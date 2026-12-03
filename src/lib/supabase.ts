@@ -17,6 +17,11 @@ export type Product = {
 }
 
 export const CATS: Record<string, { label: string; icon: string; subcats: Record<string, string> }> = {
+  uncategorized: {
+    label: 'سایر / دسته‌بندی‌نشده',
+    icon: '📦',
+    subcats: {},
+  },
   dairy: {
     label: 'لبنیات',
     icon: '🥛',
