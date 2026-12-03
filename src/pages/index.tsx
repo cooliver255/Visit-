@@ -14,6 +14,7 @@ export default function Home() {
   const [products, setProducts]   = useState<Product[]>([])
   const [activeCat, setActiveCat] = useState('all')
   const [dbReady, setDbReady]     = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQ, setSearchQ]     = useState('')
   const [cartOpen, setCartOpen]   = useState(false)
@@ -33,10 +34,20 @@ export default function Home() {
     fetch('/api/erp/products')
       .then(r => r.json())
       .then(data => {
-        if (Array.isArray(data.products)) { setProducts(data.products); setDbReady(true) }
-        else if (data.error) console.error('خطا در دریافت موجودی از ERP:', data.error)
+        setDbReady(true) // در هر صورت (موفق یا خطا) از حالت لودینگ خارج شو
+        if (Array.isArray(data.products)) {
+          setLoadError('')
+          setProducts(data.products)
+        } else if (data.error) {
+          console.error('خطا در دریافت موجودی از ERP:', data.error)
+          setLoadError(data.error)
+        }
       })
-      .catch(err => console.error('خطا در دریافت موجودی از ERP:', err))
+      .catch(err => {
+        setDbReady(true)
+        console.error('خطا در دریافت موجودی از ERP:', err)
+        setLoadError('ارتباط با سرور برقرار نشد')
+      })
   }, [])
 
   useEffect(() => {
@@ -106,6 +117,16 @@ export default function Home() {
         <div className="loading-screen">
           <div className="spinner" />
           <div className="loading-text">در حال بارگذاری محصولات…</div>
+        </div>
+      )}
+
+      {/* خطای دریافت موجودی از ERP */}
+      {dbReady && loadError && (
+        <div style={{
+          background: '#fee', color: '#900', padding: '10px 16px',
+          fontSize: 14, textAlign: 'center', direction: 'rtl',
+        }}>
+          مشکل در دریافت موجودی زنده: {loadError}
         </div>
       )}
 
