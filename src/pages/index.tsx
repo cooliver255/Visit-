@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import Head from 'next/head'
-import { CATS, type Product } from '@/lib/supabase'
+import { supabase, CATS, type Product } from '@/lib/supabase'
 import { useCart } from '@/lib/cart'
 import { CategoryIcon } from '@/lib/categoryIcons'
 
@@ -14,7 +14,6 @@ export default function Home() {
   const [products, setProducts]   = useState<Product[]>([])
   const [activeCat, setActiveCat] = useState('all')
   const [dbReady, setDbReady]     = useState(false)
-  const [loadError, setLoadError] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQ, setSearchQ]     = useState('')
   const [cartOpen, setCartOpen]   = useState(false)
@@ -26,37 +25,25 @@ export default function Home() {
   const searchRef    = useRef<HTMLInputElement>(null)
   const cart = useCart()
 
-  // ── موجودی زنده از سبزافزار (ERP) ──
-  // به‌جای خوندن مستقیم از جدول products توی Supabase (داده‌ی تستی)، موجودی
-  // و قیمت واقعی رو از /api/erp/products می‌گیریم که خودش از ERP + متادیتای
-  // دسته‌بندی/توضیحات Supabase ترکیب می‌کنه.
-  const loadProducts = useCallback(() => {
-    fetch('/api/erp/products')
-      .then(r => r.json())
-      .then(data => {
-        setDbReady(true) // در هر صورت (موفق یا خطا) از حالت لودینگ خارج شو
-        if (Array.isArray(data.products)) {
-          setLoadError('')
-          setProducts(data.products)
-        } else if (data.error) {
-          console.error('خطا در دریافت موجودی از ERP:', data.error)
-          setLoadError(data.error)
-        }
-      })
-      .catch(err => {
-        setDbReady(true)
-        console.error('خطا در دریافت موجودی از ERP:', err)
-        setLoadError('ارتباط با سرور برقرار نشد')
-      })
-  }, [])
-
+  // ── Supabase (داده‌ی فیک/تستی — فعلاً به‌جای ERP) ──
+  // ⚠️ موقتاً برگشته به همون جدول products توی Supabase، تا بحث فرمت پاسخ
+  // ERP (/api/erp/products) جداگانه حل بشه. برای وصل‌کردن دوباره به ERP،
+  // کافیه همین useEffect رو با نسخه‌ای که fetch('/api/erp/products') می‌کنه
+  // عوض کرد (در تاریخچه‌ی گفتگو موجوده).
   useEffect(() => {
-    loadProducts()
-    // هر ۳۰ ثانیه موجودی رو تازه می‌کنیم (جایگزین Realtime قبلی که فقط روی
-    // جدول محلی Supabase کار می‌کرد، نه روی داده‌ی زنده‌ی ERP)
-    const interval = setInterval(loadProducts, 30_000)
-    return () => clearInterval(interval)
-  }, [loadProducts])
+    supabase.from('products').select('*').order('cat')
+      .then(({ data }) => { if (data) { setProducts(data); setDbReady(true) } })
+    const ch = supabase.channel('products-rt')
+      .on('postgres_changes', { event:'*', schema:'public', table:'products' }, pl => {
+        if (pl.eventType === 'UPDATE')
+          setProducts(prev => prev.map(p => p.id === (pl.new as Product).id ? {...p,...(pl.new as Product)} : p))
+        else if (pl.eventType === 'INSERT')
+          setProducts(prev => [...prev, pl.new as Product])
+        else if (pl.eventType === 'DELETE')
+          setProducts(prev => prev.filter(p => p.id !== (pl.old as Product).id))
+      }).subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [])
 
   // ── Keyboard ──
   useEffect(() => {
@@ -117,16 +104,6 @@ export default function Home() {
         <div className="loading-screen">
           <div className="spinner" />
           <div className="loading-text">در حال بارگذاری محصولات…</div>
-        </div>
-      )}
-
-      {/* خطای دریافت موجودی از ERP */}
-      {dbReady && loadError && (
-        <div style={{
-          background: '#fee', color: '#900', padding: '10px 16px',
-          fontSize: 14, textAlign: 'center', direction: 'rtl',
-        }}>
-          مشکل در دریافت موجودی زنده: {loadError}
         </div>
       )}
 
