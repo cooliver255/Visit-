@@ -74,6 +74,17 @@ async function getToken(forceRefresh = false): Promise<string> {
   return accessToken
 }
 
+/**
+ * برخی متدهای این سرویس (ASP.NET + Newtonsoft.Json با PreserveReferencesHandling)
+ * به‌جای یک آرایه‌ی خام، آبجکتی مثل { "$id": "2", "$values": [...] } برمی‌گردانند.
+ * این تابع هر دو حالت را به یک آرایه‌ی ساده تبدیل می‌کند.
+ */
+function unwrapValues<T>(data: any): T[] {
+  if (Array.isArray(data)) return data
+  if (data && Array.isArray(data.$values)) return data.$values
+  return []
+}
+
 /** یک درخواست احراز-هویت‌شده به API سبزافزار — در صورت 401، یک‌بار توکن را تازه می‌کند و دوباره تلاش می‌کند */
 async function erpFetch(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const token = await getToken()
@@ -157,7 +168,7 @@ export async function getGoods(branchCode: string, barcodes: string[] = []): Pro
     { method: 'POST', body: JSON.stringify(barcodes) }
   )
   if (!res.ok) throw new Error(`خطا در دریافت لیست کالاها (${res.status})`)
-  return res.json()
+  return unwrapValues<ErpGood>(await res.json())
 }
 
 /** چک موجودی واقعی برای چند بارکد با تعداد درخواستی (قبل از ثبت سفارش) */
@@ -170,7 +181,7 @@ export async function checkStock(
     { method: 'POST', body: JSON.stringify(items) }
   )
   if (!res.ok) throw new Error(`خطا در بررسی موجودی (${res.status})`)
-  return res.json()
+  return unwrapValues<ErpStockCheckItem>(await res.json())
 }
 
 /** ثبت مشتری جدید در دفتر مرکزی */
