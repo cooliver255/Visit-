@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import Head from 'next/head'
-import { supabase, CATS, type Product } from '@/lib/supabase'
+import { CATS, type Product } from '@/lib/supabase'
 import { useCart } from '@/lib/cart'
 import { CategoryIcon } from '@/lib/categoryIcons'
 
@@ -25,24 +25,20 @@ export default function Home() {
   const searchRef    = useRef<HTMLInputElement>(null)
   const cart = useCart()
 
-  // ── Supabase (داده‌ی فیک/تستی — فعلاً به‌جای ERP) ──
-  // ⚠️ موقتاً برگشته به همون جدول products توی Supabase، تا بحث فرمت پاسخ
-  // ERP (/api/erp/products) جداگانه حل بشه. برای وصل‌کردن دوباره به ERP،
-  // کافیه همین useEffect رو با نسخه‌ای که fetch('/api/erp/products') می‌کنه
-  // عوض کرد (در تاریخچه‌ی گفتگو موجوده).
+  // ── بارگذاری محصولات از ERP واقعی (سبزافزار آریا) ──
   useEffect(() => {
-    supabase.from('products').select('*').order('cat')
-      .then(({ data }) => { if (data) { setProducts(data); setDbReady(true) } })
-    const ch = supabase.channel('products-rt')
-      .on('postgres_changes', { event:'*', schema:'public', table:'products' }, pl => {
-        if (pl.eventType === 'UPDATE')
-          setProducts(prev => prev.map(p => p.id === (pl.new as Product).id ? {...p,...(pl.new as Product)} : p))
-        else if (pl.eventType === 'INSERT')
-          setProducts(prev => [...prev, pl.new as Product])
-        else if (pl.eventType === 'DELETE')
-          setProducts(prev => prev.filter(p => p.id !== (pl.old as Product).id))
-      }).subscribe()
-    return () => { supabase.removeChannel(ch) }
+    fetch('/api/erp/products')
+      .then(res => res.json())
+      .then(data => {
+        if (data.products) {
+          setProducts(data.products)
+          setDbReady(true)
+        }
+      })
+      .catch(err => {
+        console.error('خطا در بارگذاری محصولات:', err)
+        setDbReady(true) // حتی در صورت خطا loading رو برمیداریم
+      })
   }, [])
 
   // ── Keyboard ──
@@ -67,9 +63,6 @@ export default function Home() {
   }, [])
 
   // ── Cart ──
-  // ⚠️ موجودی/قیمت فعلاً از Supabase میاد (هنوز به API سبزافزار وصل نشده)،
-  // پس ممکنه با موجودی واقعی لحظه‌ی تحویل یکی نباشه. چک نهایی موجودی هنگام
-  // تسویه‌حساب از طریق /api/erp/check-stock انجام می‌شه (وقتی API وصل بشه).
   const addToCart = useCallback((p: Product) => {
     if (p.qty <= 0) return
     cart.addItem({ id: p.id, name: p.name, price: p.price ?? 0 }, 1)
@@ -400,7 +393,6 @@ export default function Home() {
             const catProds = displayProds.filter(p => p.cat === catKey)
             if (catProds.length === 0) return null
 
-            // ── نمای «همه»: هر دسته یک ردیف افقیِ قابل‌اسکرول روی یک پنل رنگی، با دکمه‌ی «مشاهده همه» ──
             if (activeCat === 'all') {
               const palClass = `cat-row-pal-${catIdx % 4}`
               return (
@@ -441,8 +433,6 @@ export default function Home() {
               )
             }
 
-            // ── نمای یک دسته‌ی مشخص (بعد از زدن «مشاهده همه» یا انتخاب از نوار بالا):
-            //    همان گروه‌بندیِ قبلی بر اساس زیردسته، به‌صورت گرید ──
             const subcatGroups: Record<string, Product[]> = {}
             catProds.forEach(p => {
               const sc = p.subcat || 'other'
@@ -462,15 +452,12 @@ export default function Home() {
                           const st = stockStatus(p.qty)
                           return (
                             <div key={p.id} className="product-card">
-                              {/* Art */}
                               <div className="product-card-art">
                                 <CategoryIcon cat={catKey} size={34} />
                                 {st === 'out' && (
                                   <div className="card-out-overlay">ناموجود</div>
                                 )}
                               </div>
-
-                              {/* Body */}
                               <div className="product-card-body">
                                 <div className="product-card-name">{p.name}</div>
                                 <div className="product-card-desc">{p.description || scLabel}</div>
@@ -498,7 +485,7 @@ export default function Home() {
       </div>
 
       <footer>
-        <p>کاتالوگ موجودی — نسخه داخلی · داده‌ها روی Supabase ذخیره می‌شوند</p>
+        <p>Blinket — فروشگاه آنلاین · موجودی زنده از سبزافزار آریا</p>
       </footer>
     </>
   )

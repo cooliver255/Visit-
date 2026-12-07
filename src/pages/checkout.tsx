@@ -13,7 +13,6 @@ export default function Checkout() {
   const [referralCode, setReferralCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [comingSoon, setComingSoon] = useState(false)
   const [copied, setCopied] = useState(false)
   const [done, setDone] = useState<{
     factorId: number
@@ -22,7 +21,7 @@ export default function Checkout() {
     referralCode: string
   } | null>(null)
 
-  // اطلاعات کاربر لاگین‌کرده رو بگیر (دیگه لازم نیست دوباره نام/موبایل بپرسیم)
+  // اطلاعات کاربر لاگین‌کرده رو بگیر
   useEffect(() => {
     fetch('/api/auth/me').then(async res => {
       if (!res.ok) { router.push('/login'); return }
@@ -30,13 +29,51 @@ export default function Checkout() {
     })
   }, [router])
 
-  // ⚠️ ثبت سفارش هنوز به ERP وصل نیست (بحث فاکتور جداگانه حل می‌شه).
-  // فعلاً به‌جای تلاش برای ثبت واقعی و نمایش خطای فنی، یه پیام «به‌زودی» نشون می‌دیم.
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (cart.items.length === 0) { setError('سبد خرید خالی است'); return }
     if (!me) { setError('ابتدا وارد شوید'); return }
     setError('')
-    setComingSoon(true)
+    setLoading(true)
+
+    try {
+      // آیتم‌های سبد را به فرمت مورد نیاز API تبدیل کن
+      const items = cart.items.map(it => ({
+        GoodId: 0,           // از cart موجود نداریم — سرور از GoodCode پیدا می‌کند
+        GoodCode: it.id,     // id در cart همان GoodCode سبزافزار است
+        Quantity: it.qty,
+        UnitPrice: it.price,
+        DiscountPercent: 0,
+      }))
+
+      const res = await fetch('/api/erp/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items,
+          deliveryType,
+          referralCode: referralCode.trim() || undefined,
+        }),
+      })
+
+      const data = await res.json()
+
+      if (!res.ok) {
+        setError(data.error || 'خطا در ثبت سفارش')
+        return
+      }
+
+      cart.clear()
+      setDone({
+        factorId: data.factorId,
+        discountApplied: data.discountApplied,
+        totalAfterDiscount: data.totalAfterDiscount,
+        referralCode: data.referralCode || '',
+      })
+    } catch (e) {
+      setError('خطا در اتصال به سرور. لطفاً دوباره امتحان کنید.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -49,19 +86,7 @@ export default function Checkout() {
             <div className="brand-name">تسویه‌حساب</div>
           </div>
 
-          {comingSoon ? (
-            <>
-              <div className="login-title">به‌زودی 🚀</div>
-              <div className="login-sub">
-                امکان ثبت سفارش هنوز فعال نشده و به‌زودی اضافه می‌شه.
-                <br />
-                فعلاً می‌تونی محصولات و موجودی رو مرور کنی.
-              </div>
-              <button className="btn-primary" onClick={() => router.push('/')} style={{ marginTop: 18 }}>
-                بازگشت به فروشگاه
-              </button>
-            </>
-          ) : done ? (
+          {done ? (
             <>
               <div className="login-title">سفارش ثبت شد ✅</div>
               <div className="login-sub">
