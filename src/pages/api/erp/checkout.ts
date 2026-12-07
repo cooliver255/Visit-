@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { addCustomer, addHistFactor, erpConfigured, type ErpFactorDetail } from '@/lib/erpClient'
+import { addCustomer, addHistFactor, erpConfigured, toShamsiDateString, type ErpFactorDetail } from '@/lib/erpClient'
 import {
   validateReferralCode,
   redeemReferralCode,
@@ -30,9 +30,10 @@ import { getSessionFromCookieHeader } from '@/lib/session'
  *
  * ✅ طبق تأیید صریح تیم دیتابیس (حژبر)، از AddHistFactor استفاده می‌شود.
  *
- * ⚠️ نکته‌ی هنوز بازمانده: فرض شده LocationCode همان ERP_BRANCH_CODE است —
- * نیاز به تأیید تیم دیتابیس دارد.
- * ⚠️ هنوز با سرور واقعی ERP تست نشده (در انتظار اطلاعات از حژبر/IT).
+ * ⚠️ نکته‌ی هنوز بازمانده: LocationId (نه LocationCode) با ERP_BRANCH_CODE
+ * یکی نیست — مقدار واقعی را از ERP_LOCATION_ID می‌خوانیم و باید از حژبر
+ * بپرسیم مقدار درستش برای این فروشگاه چیست.
+ * ⚠️ IssueDate اکنون شمسی ارسال می‌شود (toShamsiDateString) طبق نمونه‌ی تأییدشده.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).end()
@@ -87,22 +88,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     )
     const discountAmount = rawTotal - totalPrice
 
-    const locationCode = process.env.ERP_BRANCH_CODE // فرض: همان کد محل — نیاز به تأیید تیم
-    if (!locationCode) {
-      return res.status(500).json({ error: 'ERP_BRANCH_CODE (کد محل) تنظیم نشده.' })
+    // ⚠️ هنوز تأیید نشده LocationId واقعیِ فروشگاه چیست (در نمونه‌ی تست "151" بود،
+    // که با ERP_BRANCH_CODE="10" یکی نیست) — فعلاً از ERP_LOCATION_ID می‌خوانیم،
+    // این متغیر محیطی جدید را باید به Vercel اضافه کنید (با مقداری که حژبر تأیید می‌کند).
+    const locationId = process.env.ERP_LOCATION_ID
+    if (!locationId) {
+      return res.status(500).json({ error: 'ERP_LOCATION_ID (شناسه‌ی محل) تنظیم نشده.' })
     }
 
     const factorRes = await addHistFactor({
       DocNo: `WEB-${now.getTime()}`,
       PersonId: customerRes.Id,
-      IssueDate: now.toISOString().slice(0, 10),
+      IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
       IssueDateTime: now.toISOString(),
       TotalPrice: totalPrice,
+      DiscountAmount: discountAmount, // ✅ قبلاً خالی می‌ماند — حالا طبق نمونه‌ی تأییدشده پر می‌شود
+      UserDiscount: 0,
+      VAT: 0,
+      Toll: 0,
       DeliveryType: deliveryType === 1 ? 1 : 0,
+      CreditCardAmount: 0,
       PayAmount: totalPrice,
-      LocationCode: locationCode,
-      factorTransDetails: factorDetails,
+      LocationId: locationId,
+      histFactorDocDetails: factorDetails,
     })
 
     // از این‌جا به بعد فاکتور قطعاً با موفقیت در ERP ثبت شده — سفارش را
