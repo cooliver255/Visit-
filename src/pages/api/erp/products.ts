@@ -1,17 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
-import { getGoods, erpConfigured } from '@/lib/erpClient'
+import { erpConfigured } from '@/lib/erpClient'
 
 /**
- * این Route لیست کالاها رو با موجودی/قیمت زنده از سبزافزار آریا برمی‌گردونه،
- * و تصویر/توضیحات/دسته‌بندی رو از جدول products در Supabase (داده‌ی مدیریتی که
- * خودمون نگه می‌داریم) اضافه می‌کنه.
+ * GET /api/erp/products
+ * موجودی/قیمت زنده از سبزافزار + دسته‌بندی از Supabase
  *
- * ⚠️ پیش‌نیاز: جدول products در Supabase باید یک ستون «barcode» داشته باشه که
- * دقیقاً برابر GoodCode سیستم سبزافزار باشه، تا بشه داده‌ها رو به هم وصل کرد.
- * این ستون هنوز به دیتابیس اضافه نشده — قبل از تست واقعی باید اضافه بشه.
- *
- * ⚠️ هنوز با سرور واقعی تست نشده (ERP_BASE_URL/ERP_USERNAME/ERP_PASSWORD نرسیده).
+ * ساختار پاسخ ERP: {"$id":"1","data":"[{...},{...}]"}
+ * یعنی آرایه‌ی کالاها داخل یک رشته‌ی JSON تودرتو قرار دارد.
  */
 
 function getServiceClient() {
@@ -22,31 +18,69 @@ function getServiceClient() {
   )
 }
 
+async function getToken(): Promise<string> {
+  const res = await fetch(`${process.env.ERP_BASE_URL}/TOKEN`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'password',
+      username: process.env.ERP_USERNAME!,
+      password: process.env.ERP_PASSWORD!,
+    }).toString(),
+  })
+  if (!res.ok) throw new Error(`خطا در دریافت توکن (${res.status})`)
+  const data = await res.json()
+  const token = data.access_token ?? data.accessToken ?? data.token
+  if (!token) throw new Error('توکن در پاسخ یافت نشد')
+  return token
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') return res.status(405).end()
 
   if (!erpConfigured()) {
-    return res.status(503).json({
-      error: 'سرویس سبزافزار هنوز پیکربندی نشده (ERP_BASE_URL/ERP_USERNAME/ERP_PASSWORD در .env.local تنظیم نشده).',
-    })
+    return res.status(503).json({ error: 'سرویس سبزافزار پیکربندی نشده.' })
   }
 
   const branchCode = process.env.ERP_BRANCH_CODE
-  if (!branchCode) {
-    return res.status(500).json({ error: 'ERP_BRANCH_CODE تنظیم نشده.' })
-  }
+  if (!branchCode) return res.status(500).json({ error: 'ERP_BRANCH_CODE تنظیم نشده.' })
 
   try {
-    const [goods, metaRes] = await Promise.all([
-      getGoods(branchCode),
-      getServiceClient().from('products').select('*'),
-    ])
+    const token = await getToken()
 
+    const goodsRes = await fetch(
+      `${process.env.ERP_BASE_URL}/api/linkJSONEShopItemQtyAndDiscount?branchCode=${branchCode}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify([]),
+      }
+    )
+
+    if (!goodsRes.ok) throw new Error(`خطا در دریافت کالاها (${goodsRes.status})`)
+
+    const raw = await goodsRes.json()
+
+    // ساختار واقعی پاسخ: {"$id":"1","data":"[{...}]"}
+    // آرایه داخل فیلد data به صورت رشته است و باید دوباره parse شود
+    let goods: any[] = []
+    if (Array.isArray(raw)) {
+      goods = raw
+    } else if (typeof raw.data === 'string') {
+      goods = JSON.parse(raw.data)
+    } else if (Array.isArray(raw.$values)) {
+      goods = raw.$values
+    } else if (Array.isArray(raw.data)) {
+      goods = raw.data
+    }
+
+    // دسته‌بندی از Supabase (اگه barcode ست شده باشه)
+    const metaRes = await getServiceClient().from('products').select('barcode,cat,subcat,description')
     const metaByBarcode = new Map(
       (metaRes.data || []).map((row: any) => [row.barcode, row])
     )
 
-    const merged = goods.map(g => {
+    const products = goods.map((g: any) => {
       const meta = metaByBarcode.get(g.GoodCode)
       return {
         id: g.GoodCode,
@@ -54,15 +88,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         cat: meta?.cat ?? 'uncategorized',
         subcat: meta?.subcat ?? '',
         description: meta?.description ?? '',
-        qty: g.Quantity,
-        price: g.SellPrice,
-        discountPercent: g.DiscountPercent,
-        unit: g.UnitName,
+        qty: g.Quantity ?? 0,
+        price: g.SellPrice ?? 0,
+        discountPercent: g.DiscountPercent ?? 0,
+        unit: g.UnitName ?? '',
+        goodId: g.GoodId,
       }
     })
 
-    return res.status(200).json({ products: merged })
+    return res.status(200).json({ products })
   } catch (err: any) {
-    return res.status(502).json({ error: err.message || 'خطا در ارتباط با سرویس سبزافزار' })
+    return res.status(502).json({ error: err.message || 'خطا در ارتباط با سبزافزار' })
   }
 }
