@@ -25,6 +25,79 @@ type TokenCache = { accessToken: string; expiresAt: number } | null
 
 let tokenCache: TokenCache = null
 
+/**
+ * ✅ تأیید شد: سرویس سبزافزار برای AddHistFactor، تاریخ را به صورت
+ * شمسی (مثل "1405/04/01") می‌خواهد، نه میلادی. توابع زیر یک تاریخ
+ * میلادی را به شمسی تبدیل می‌کنند (پیاده‌سازی الگوریتم استاندارد
+ * تقویم جلالی — بدون وابستگی به کتابخانه‌ی بیرونی).
+ */
+function div(a: number, b: number): number {
+  return ~~(a / b)
+}
+function mod(a: number, b: number): number {
+  return a - ~~(a / b) * b
+}
+function g2d(gy: number, gm: number, gd: number): number {
+  let d =
+    div((gy + div(gm - 8, 6) + 100100) * 1461, 4) +
+    div(153 * mod(gm + 9, 12) + 2, 5) +
+    gd - 34840408
+  d = d - div(div(gy + 100100 + div(gm - 8, 6), 100) * 3, 4) + 752
+  return d
+}
+function jalCal(jy: number): { leap: number; gy: number; march: number } {
+  const breaks = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178]
+  const gy = jy + 621
+  let leapJ = -14
+  let jp = breaks[0]
+  let jump = 0
+  for (let i = 1; i < breaks.length; i += 1) {
+    const jm = breaks[i]
+    jump = jm - jp
+    if (jy < jm) break
+    leapJ = leapJ + div(jump, 33) * 8 + div(mod(jump, 33), 4)
+    jp = jm
+  }
+  let n = jy - jp
+  leapJ = leapJ + div(n, 33) * 8 + div(mod(n, 33) + 3, 4)
+  if (mod(jump, 33) === 4 && jump - n === 4) leapJ += 1
+  const leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150
+  const march = 20 + leapJ - leapG
+  if (jump - n < 6) n = n - jump + div(jump, 33) * 33
+  let leap = mod(mod(n + 1, 33) - 1, 4)
+  if (leap === -1) leap = 4
+  return { leap, gy, march }
+}
+function d2j(jdn: number): { jy: number; jm: number; jd: number } {
+  // سال میلادیِ تقریبی را از روی jdn به دست می‌آوریم (برای شروع جست‌وجوی سال شمسی)
+  const approxGy = Math.floor((jdn - 1721426) / 365.2425) + 1
+  let jy = approxGy - 621
+  let r = jalCal(jy)
+  let jdn1f = g2d(r.gy, 3, r.march)
+  if (jdn < jdn1f) {
+    jy -= 1
+    r = jalCal(jy)
+    jdn1f = g2d(r.gy, 3, r.march)
+  }
+  let k = jdn - jdn1f
+  let jm: number, jd: number
+  if (k <= 185) {
+    jm = 1 + div(k, 31)
+    jd = mod(k, 31) + 1
+  } else {
+    k -= 186
+    jm = 7 + div(k, 30)
+    jd = mod(k, 30) + 1
+  }
+  return { jy, jm, jd }
+}
+/** تبدیل یک تاریخ میلادی (gy, gm, gd) به رشته‌ی شمسی "YYYY/MM/DD" برای ارسال به سبزافزار */
+export function toShamsiDateString(date: Date = new Date()): string {
+  const { jy, jm, jd } = d2j(g2d(date.getFullYear(), date.getMonth() + 1, date.getDate()))
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${jy}/${p(jm)}/${p(jd)}`
+}
+
 function requireEnv(name: string): string {
   const v = process.env[name]
   if (!v) {
@@ -156,7 +229,9 @@ export type ErpFactorInput = {
   CreditCardAmount?: number
   PayAmount?: number
   IssueDateTime: string
-  factorTransDetails: ErpFactorDetail[]
+  // ✅ تأیید شد با نمونه‌ی واقعی موفق: نام فیلد "histFactorDocDetails" است،
+  // نه "factorTransDetails" (که قبلاً حدس زده بودیم و باعث خطا می‌شد).
+  histFactorDocDetails: ErpFactorDetail[]
 }
 
 // ── متدهای عمومی ──
@@ -206,7 +281,11 @@ export async function addFactor(factor: ErpFactorInput): Promise<{ Id: number }>
 
 /** ثبت فاکتور فروش تایید‌شده (نهایی) */
 export async function addHistFactor(
-  factor: ErpFactorInput & { LocationCode: string }
+  // ✅ تأیید شد با نمونه‌ی واقعی موفق: نام فیلد "LocationId" است، نه "LocationCode"
+  // ⚠️ توجه: مقدار LocationId با ERP_BRANCH_CODE یکی نیست! در نمونه‌ی تأییدشده
+  // LocationId="151" بود در حالی که ERP_BRANCH_CODE="10" است — این دو مقدار
+  // جداگانه‌اند و باید از حژبر بپرسیم مقدار درستِ LocationId فروشگاه چیست.
+  factor: ErpFactorInput & { LocationId: string }
 ): Promise<{ Id: number }> {
   const res = await erpFetch(`/api/linkJSONEShopAddHistFactor`, { method: 'POST', body: JSON.stringify(factor) })
   if (!res.ok) throw new Error(`خطا در ثبت فاکتور نهایی (${res.status})`)
