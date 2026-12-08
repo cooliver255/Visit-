@@ -446,8 +446,8 @@ export default function Home() {
                           <div className="product-card-body">
                             <div className="product-card-name">{p.name}</div>
                             <div className="product-card-desc">
-                              {p.price > 0
-                                ? `${p.price.toLocaleString('fa-IR')} ریال`
+                              {(p.price ?? 0) > 0
+                                ? `${(p.price ?? 0).toLocaleString('fa-IR')} ریال`
                                 : ci.label}
                             </div>
                             <div className="product-card-footer">
@@ -495,8 +495,8 @@ export default function Home() {
                               <div className="product-card-body">
                                 <div className="product-card-name">{p.name}</div>
                                 <div className="product-card-desc">
-                                  {p.price > 0
-                                    ? `${p.price.toLocaleString('fa-IR')} ریال`
+                                  {(p.price ?? 0) > 0
+                                    ? `${(p.price ?? 0).toLocaleString('fa-IR')} ریال`
                                     : scLabel}
                                 </div>
                                 <div className="product-card-footer">
