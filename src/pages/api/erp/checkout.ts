@@ -81,31 +81,59 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     let personId: number | undefined
     const supabase = getServiceClient()
 
-    const { data: customerRow } = await supabase
-      .from('customers')
-      .select('erp_person_id')
-      .eq('mobile', me.mobile)
-      .maybeSingle()
+    // سعی کن erp_person_id از Supabase بخوانیم (اگه ستون وجود نداشت error نمی‌دیم)
+    let customerRow: { erp_person_id: number | null } | null = null
+    try {
+      const { data } = await supabase
+        .from('customers')
+        .select('erp_person_id')
+        .eq('mobile', me.mobile)
+        .maybeSingle()
+      customerRow = data
+    } catch (_) {
+      // ستون erp_person_id هنوز اضافه نشده — ادامه می‌دهیم
+    }
 
     if (customerRow?.erp_person_id) {
-      // مشتری قبلاً در ERP ثبت شده — PersonId موجود است
+      // مشتری قبلاً در ERP ثبت شده — PersonId موجود است، نیازی به AddCustomer نیست
       personId = customerRow.erp_person_id
     } else {
-      // اولین خرید: مشتری هنوز در ERP ثبت نشده — ثبتش کن
-      const customerRes = await addCustomer({
-        firstName: me.firstName,
-        lastName: me.lastName,
-        mobileNo: me.mobile,
-        isMale: true,
-        introducerMobileNo: referral?.ownerMobile,
-      })
-      personId = customerRes.Id
+      // اولین خرید یا ستون هنوز خالیه — AddCustomer می‌زنیم
+      // اگه ERP خطای "مشتری تکراری" داد (404)، سعی می‌کنیم PersonId رو از پاسخ بگیریم
+      try {
+        const customerRes = await addCustomer({
+          firstName: me.firstName,
+          lastName: me.lastName,
+          mobileNo: me.mobile,
+          isMale: true,
+          introducerMobileNo: referral?.ownerMobile,
+        })
+        personId = customerRes.Id
+      } catch (customerErr: any) {
+        // اگه ERP گفت مشتری وجود داره (status 404 یا پیام duplicate)،
+        // PersonId رو از پیام خطا یا body پاسخ می‌خوانیم
+        const body = customerErr?.body ?? customerErr?.data ?? {}
+        if (body?.Id) {
+          personId = body.Id
+        } else if (body?.id) {
+          personId = body.id
+        } else {
+          // هیچ راهی برای گرفتن PersonId نیست — خطا برگردان
+          throw new Error(`خطا در ثبت مشتری: ${customerErr.message ?? customerErr}`)
+        }
+      }
 
       // PersonId را در Supabase ذخیره کن تا دفعه‌ی بعد نیازی به AddCustomer نباشد
-      await supabase
-        .from('customers')
-        .update({ erp_person_id: personId })
-        .eq('mobile', me.mobile)
+      if (personId) {
+        try {
+          await supabase
+            .from('customers')
+            .update({ erp_person_id: personId })
+            .eq('mobile', me.mobile)
+        } catch (_) {
+          // ذخیره نشد — اشکالی ندارد، فاکتور را ادامه می‌دهیم
+        }
+      }
     }
 
     // ── ساخت فاکتور ─────────────────────────────────────────────────────────
