@@ -520,18 +520,24 @@ export default function Home() {
             )
           })}
 
-          {/* Sentinel: اسکرول تا اینجا → بارگذاری دسته‌ی بعدی */}
-          {hasMore && (
-            <div ref={sentinelRef} style={{height:1, marginTop:40}} aria-hidden="true" />
-          )}
-
-          {/* نشانگر بارگذاری بیشتر */}
+          {/* Sentinel + نشانگر بارگذاری بیشتر */}
           {hasMore && dbReady && (
-            <div style={{
-              textAlign:'center', padding:'24px 0',
-              color:'var(--text-4)', fontSize:13,
+            <div ref={sentinelRef} style={{
+              display:'flex', flexDirection:'column', alignItems:'center',
+              gap:10, padding:'32px 0 48px',
             }}>
-              بارگذاری بیشتر…
+              {/* spinner */}
+              <div style={{
+                width:28, height:28,
+                border:'3px solid var(--hairline)',
+                borderTopColor:'var(--green-1)',
+                borderRadius:'50%',
+                animation:'spin 0.8s linear infinite',
+              }} />
+              <div style={{fontSize:13, color:'var(--text-4)'}}>
+                در حال بارگذاری… ({Math.min(visibleCount, filteredProds.length)} از {filteredProds.length})
+              </div>
+              <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
           )}
         </main>
