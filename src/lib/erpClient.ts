@@ -268,7 +268,16 @@ export async function addCustomer(customer: ErpCustomerInput): Promise<{ Id: num
     }, {} as Record<string, string>)
   )
   const res = await erpFetch(`/api/linkJSONEShopAddCustomer?${qs.toString()}`, { method: 'POST' })
-  if (!res.ok) throw new Error(`خطا در ثبت مشتری (${res.status})`)
+  if (!res.ok) {
+    // body پاسخ را می‌خوانیم — ERP ممکن است PersonId مشتری قبلی را در body برگرداند
+    let body: any = {}
+    try { body = await res.json() } catch { try { body = await res.text() } catch { /* ignore */ } }
+    console.error('addCustomer error body:', JSON.stringify(body))
+    const err: any = new Error(`خطا در ثبت مشتری (${res.status})`)
+    err.body = body
+    err.status = res.status
+    throw err
+  }
   return res.json()
 }
 
