@@ -21,7 +21,7 @@ export default function Checkout() {
     referralCode: string
   } | null>(null)
 
-  // اطلاعات کاربر لاگین‌کرده رو بگیر
+  // اطلاعات کاربر لاگین‌کرده رو بگیر (دیگه لازم نیست دوباره نام/موبایل بپرسیم)
   useEffect(() => {
     fetch('/api/auth/me').then(async res => {
       if (!res.ok) { router.push('/login'); return }
@@ -36,10 +36,10 @@ export default function Checkout() {
     setLoading(true)
 
     try {
-      // آیتم‌های سبد را به فرمت مورد نیاز API تبدیل کن
+      // آیتم‌های سبد را به فرمت ERP تبدیل کن
       const items = cart.items.map(it => ({
-        GoodId: 0,           // از cart موجود نداریم — سرور از GoodCode پیدا می‌کند
-        GoodCode: it.id,     // id در cart همان GoodCode سبزافزار است
+        GoodId: 0,
+        GoodCode: it.id,        // id همان barcode / GoodCode است
         Quantity: it.qty,
         UnitPrice: it.price,
         DiscountPercent: 0,
@@ -67,10 +67,10 @@ export default function Checkout() {
         factorId: data.factorId,
         discountApplied: data.discountApplied,
         totalAfterDiscount: data.totalAfterDiscount,
-        referralCode: data.referralCode || '',
+        referralCode: data.referralCode ?? '',
       })
-    } catch (e) {
-      setError('خطا در اتصال به سرور. لطفاً دوباره امتحان کنید.')
+    } catch (e: any) {
+      setError(e.message || 'خطا در ارتباط با سرور')
     } finally {
       setLoading(false)
     }
@@ -94,7 +94,7 @@ export default function Checkout() {
                 {done.discountApplied && (
                   <>
                     <br />
-                    تخفیف اعمال شد — مبلغ نهایی: {Math.round(done.totalAfterDiscount).toLocaleString('fa-IR')} تومان
+                    تخفیف اعمال شد — مبلغ نهایی: {Math.round(done.totalAfterDiscount).toLocaleString('fa-IR')} ریال
                   </>
                 )}
               </div>
@@ -128,7 +128,7 @@ export default function Checkout() {
               <div className="login-title">تکمیل سفارش</div>
               <div className="login-sub">
                 {me && <>خریدار: {me.firstName} {me.lastName} ({me.mobile})<br /></>}
-                {cart.items.length} قلم کالا — جمع کل: {cart.totalPrice.toLocaleString('fa-IR')} تومان
+                {cart.items.length} قلم کالا — جمع کل: {cart.totalPrice.toLocaleString('fa-IR')} ریال
               </div>
 
               <div className="login-form">

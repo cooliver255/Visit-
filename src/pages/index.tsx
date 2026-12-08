@@ -9,9 +9,11 @@ function stockLabel(qty: number)  { return qty === 0 ? 'ناموجود' : qty <=
 function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : st === 'low' ? 'badge-low' : 'badge-in' }
 
 const CAT_ORDER = Object.keys(CATS)
+const PAGE_SIZE = 50   // تعداد کارت‌هایی که هر بار بارگذاری می‌شود
 
 export default function Home() {
-  const [products, setProducts]   = useState<Product[]>([])
+  const [allProducts, setAllProducts] = useState<Product[]>([])  // همه‌ی محصولات از ERP
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)    // چند تا نشان داده می‌شود
   const [activeCat, setActiveCat] = useState('all')
   const [dbReady, setDbReady]     = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -23,23 +25,42 @@ export default function Home() {
 
   const toastTimer   = useRef<ReturnType<typeof setTimeout>>()
   const searchRef    = useRef<HTMLInputElement>(null)
+  const sentinelRef  = useRef<HTMLDivElement>(null)   // آخر صفحه — trigger lazy load
   const cart = useCart()
 
-  // ── بارگذاری محصولات از ERP واقعی (سبزافزار آریا) ──
+  // ── ERP products ──────────────────────────────────────────────────────────
   useEffect(() => {
     fetch('/api/erp/products')
       .then(res => res.json())
       .then(data => {
         if (data.products) {
-          setProducts(data.products)
+          setAllProducts(data.products)
           setDbReady(true)
         }
       })
       .catch(err => {
         console.error('خطا در بارگذاری محصولات:', err)
-        setDbReady(true) // حتی در صورت خطا loading رو برمیداریم
+        setDbReady(true)
       })
   }, [])
+
+  // ── Infinite scroll: با IntersectionObserver صبر می‌کنیم تا sentinel دیده شود ──
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el) return
+    const obs = new IntersectionObserver(entries => {
+      if (entries[0]?.isIntersecting) {
+        setVisibleCount(prev => prev + PAGE_SIZE)
+      }
+    }, { rootMargin: '300px' })
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [dbReady])
+
+  // وقتی دسته‌بندی عوض می‌شود، نمای اول را ریست کن
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [activeCat])
 
   // ── Keyboard ──
   useEffect(() => {
@@ -62,7 +83,6 @@ export default function Home() {
     toastTimer.current = setTimeout(() => setToastVis(false), 2800)
   }, [])
 
-  // ── Cart ──
   const addToCart = useCallback((p: Product) => {
     if (p.qty <= 0) return
     cart.addItem({ id: p.id, name: p.name, price: p.price ?? 0 }, 1)
@@ -70,14 +90,21 @@ export default function Home() {
   }, [cart, showToast])
 
   // ── Derived ──
-  const displayCats  = activeCat === 'all'
-    ? CAT_ORDER.filter(c => products.some(p => p.cat === c))
+  // محصولات فیلترشده بر اساس دسته‌بندی انتخاب‌شده
+  const filteredProds = activeCat === 'all'
+    ? allProducts
+    : allProducts.filter(p => p.cat === activeCat)
+
+  // محدودیت تعداد نمایش (lazy load)
+  const displayProds = filteredProds.slice(0, visibleCount)
+  const hasMore = visibleCount < filteredProds.length
+
+  const displayCats = activeCat === 'all'
+    ? CAT_ORDER.filter(c => allProducts.some(p => p.cat === c))
     : [activeCat]
 
-  const displayProds = activeCat === 'all' ? products : products.filter(p => p.cat === activeCat)
-
-  const searchHits = searchQ.length < 1 ? products.slice(0, 12)
-    : products.filter(p =>
+  const searchHits = searchQ.length < 1 ? allProducts.slice(0, 12)
+    : allProducts.filter(p =>
         p.name.includes(searchQ) || p.description.includes(searchQ) ||
         (CATS[p.cat]?.label || '').includes(searchQ) ||
         (CATS[p.cat]?.subcats[p.subcat] || '').includes(searchQ)
@@ -157,7 +184,7 @@ export default function Home() {
                   <div key={it.id} className="search-result-item" style={{borderRadius:'var(--r-chip)', border:'1px solid var(--hairline)'}}>
                     <div style={{flex:1}}>
                       <div className="sr-name">{it.name}</div>
-                      <div className="sr-sub">{it.price > 0 ? `${it.price.toLocaleString('fa-IR')} تومان` : 'قیمت پس از اتصال API'}</div>
+                      <div className="sr-sub">{it.price > 0 ? `${it.price.toLocaleString('fa-IR')} ریال` : 'قیمت در حال بارگذاری'}</div>
                     </div>
                     <div className="stock-ctrl">
                       <button className="qty-btn minus" onClick={() => cart.setQty(it.id, it.qty - 1)}>−</button>
@@ -170,7 +197,7 @@ export default function Home() {
 
                 <div className="summary-row" style={{borderTop:'1px solid var(--hairline)', paddingTop:12, marginTop:4}}>
                   <span className="summary-label">جمع کل</span>
-                  <span className="summary-num">{cart.totalPrice.toLocaleString('fa-IR')} تومان</span>
+                  <span className="summary-num">{cart.totalPrice.toLocaleString('fa-IR')} ریال</span>
                 </div>
 
                 <div className="modal-actions">
@@ -199,15 +226,15 @@ export default function Home() {
             <div style={{marginBottom:16,padding:'12px 0',borderBottom:'1px solid var(--hairline)'}}>
               <div style={{display:'flex',justifyContent:'space-between',marginBottom:8}}>
                 <span style={{fontSize:13,color:'var(--text-3)'}}>موجود</span>
-                <span style={{fontWeight:700,color:'var(--green-1)'}}>{products.filter(p=>p.qty>3).length}</span>
+                <span style={{fontWeight:700,color:'var(--green-1)'}}>{allProducts.filter(p=>p.qty>3).length}</span>
               </div>
               <div style={{display:'flex',justifyContent:'space-between',marginBottom:8}}>
                 <span style={{fontSize:13,color:'var(--text-3)'}}>رو به اتمام</span>
-                <span style={{fontWeight:700,color:'var(--warn)'}}>{products.filter(p=>p.qty>0&&p.qty<=3).length}</span>
+                <span style={{fontWeight:700,color:'var(--warn)'}}>{allProducts.filter(p=>p.qty>0&&p.qty<=3).length}</span>
               </div>
               <div style={{display:'flex',justifyContent:'space-between'}}>
                 <span style={{fontSize:13,color:'var(--text-3)'}}>ناموجود</span>
-                <span style={{fontWeight:700,color:'var(--danger)'}}>{products.filter(p=>p.qty===0).length}</span>
+                <span style={{fontWeight:700,color:'var(--danger)'}}>{allProducts.filter(p=>p.qty===0).length}</span>
               </div>
             </div>
             {/* Cats */}
@@ -219,10 +246,10 @@ export default function Home() {
                 background: activeCat==='all' ? 'var(--green-4)' : 'transparent',
                 color: activeCat==='all' ? 'var(--green-1)' : 'var(--text-2)',
               }}>
-              همه محصولات ({products.length})
+              همه محصولات ({allProducts.length})
             </button>
             {CAT_ORDER.map(k => {
-              const count = products.filter(p=>p.cat===k).length
+              const count = allProducts.filter(p=>p.cat===k).length
               if (count === 0) return null
               return (
                 <button key={k}
@@ -294,10 +321,10 @@ export default function Home() {
         <div className="header-nav">
           <div className="header-nav-inner">
             <button className={`nav-cat${activeCat==='all'?' active':''}`} onClick={() => setActiveCat('all')}>
-              همه ({products.length})
+              همه ({allProducts.length})
             </button>
             {CAT_ORDER.map(k => {
-              const count = products.filter(p=>p.cat===k).length
+              const count = allProducts.filter(p=>p.cat===k).length
               if (count === 0) return null
               return (
                 <button key={k} className={`nav-cat${activeCat===k?' active':''}`}
@@ -321,15 +348,15 @@ export default function Home() {
             <div className="sidebar-title">وضعیت موجودی</div>
             <div className="summary-row">
               <span className="summary-label">✅ موجود</span>
-              <span className="summary-num num-ok">{products.filter(p=>p.qty>3).length}</span>
+              <span className="summary-num num-ok">{allProducts.filter(p=>p.qty>3).length}</span>
             </div>
             <div className="summary-row">
               <span className="summary-label">⚠️ رو به اتمام</span>
-              <span className="summary-num num-low">{products.filter(p=>p.qty>0&&p.qty<=3).length}</span>
+              <span className="summary-num num-low">{allProducts.filter(p=>p.qty>0&&p.qty<=3).length}</span>
             </div>
             <div className="summary-row">
               <span className="summary-label">❌ ناموجود</span>
-              <span className="summary-num num-out">{products.filter(p=>p.qty===0).length}</span>
+              <span className="summary-num num-out">{allProducts.filter(p=>p.qty===0).length}</span>
             </div>
           </div>
 
@@ -339,10 +366,10 @@ export default function Home() {
             <div className={`cat-item${activeCat==='all'?' active':''}`} onClick={() => setActiveCat('all')}>
               <span className="cat-item-icon">🏪</span>
               <span className="cat-item-label">همه محصولات</span>
-              <span className="cat-item-count">{products.length}</span>
+              <span className="cat-item-count">{allProducts.length}</span>
             </div>
             {CAT_ORDER.map(k => {
-              const count = products.filter(p=>p.cat===k).length
+              const count = allProducts.filter(p=>p.cat===k).length
               if (count === 0) return null
               return (
                 <div key={k} className={`cat-item${activeCat===k?' active':''}`}
@@ -374,14 +401,14 @@ export default function Home() {
           <div className="main-header">
             <h1 className="main-title">
               {activeCat === 'all'
-                ? <><span>{products.length}</span> کالا در {CAT_ORDER.filter(c=>products.some(p=>p.cat===c)).length} دسته</>
+                ? <><span>{allProducts.length}</span> کالا در {CAT_ORDER.filter(c=>allProducts.some(p=>p.cat===c)).length} دسته</>
                 : <><CategoryIcon cat={activeCat} size={22} /> {CATS[activeCat]?.label}</>
               }
             </h1>
           </div>
 
           {!dbReady && <div className="empty-state"><span>⏳</span>در حال بارگذاری…</div>}
-          {dbReady && displayProds.length === 0 && (
+          {dbReady && filteredProds.length === 0 && (
             <div className="empty-state">
               <img src="/mascot-question.png" alt="" />
               کالایی یافت نشد
@@ -390,9 +417,11 @@ export default function Home() {
 
           {displayCats.map((catKey, catIdx) => {
             const ci = CATS[catKey] || {label:catKey, icon:'📦', subcats:{}}
+            // فقط محصولاتی که هم دسته درسته هم در محدوده‌ی visibleCount هستند
             const catProds = displayProds.filter(p => p.cat === catKey)
             if (catProds.length === 0) return null
 
+            // ── نمای «همه»: هر دسته یک ردیف افقیِ قابل‌اسکرول ──
             if (activeCat === 'all') {
               const palClass = `cat-row-pal-${catIdx % 4}`
               return (
@@ -400,7 +429,7 @@ export default function Home() {
                   <div className="cat-row-header">
                     <span className="cat-row-icon"><CategoryIcon cat={catKey} size={19} /></span>
                     <span className="cat-row-name">{ci.label}</span>
-                    <span className="cat-row-badge">{catProds.length} کالا</span>
+                    <span className="cat-row-badge">{allProducts.filter(p=>p.cat===catKey).length} کالا</span>
                     <button className="cat-row-more" onClick={() => setActiveCat(catKey)}>
                       مشاهده همه ←
                     </button>
@@ -416,7 +445,11 @@ export default function Home() {
                           </div>
                           <div className="product-card-body">
                             <div className="product-card-name">{p.name}</div>
-                            <div className="product-card-desc">{p.description || ci.label}</div>
+                            <div className="product-card-desc">
+                              {p.price > 0
+                                ? `${p.price.toLocaleString('fa-IR')} ریال`
+                                : ci.label}
+                            </div>
                             <div className="product-card-footer">
                               <span className={`stock-badge ${badgeClass(st)}`}>{stockLabel(p.qty)}</span>
                               <button className="btn-add" style={{padding:'7px 14px',fontSize:12.5}}
@@ -433,6 +466,7 @@ export default function Home() {
               )
             }
 
+            // ── نمای یک دسته: گروه‌بندی بر اساس زیردسته ──
             const subcatGroups: Record<string, Product[]> = {}
             catProds.forEach(p => {
               const sc = p.subcat || 'other'
@@ -460,7 +494,11 @@ export default function Home() {
                               </div>
                               <div className="product-card-body">
                                 <div className="product-card-name">{p.name}</div>
-                                <div className="product-card-desc">{p.description || scLabel}</div>
+                                <div className="product-card-desc">
+                                  {p.price > 0
+                                    ? `${p.price.toLocaleString('fa-IR')} ریال`
+                                    : scLabel}
+                                </div>
                                 <div className="product-card-footer">
                                   <span className={`stock-badge ${badgeClass(st)}`}>
                                     {stockLabel(p.qty)}
@@ -481,6 +519,21 @@ export default function Home() {
               </div>
             )
           })}
+
+          {/* Sentinel: اسکرول تا اینجا → بارگذاری دسته‌ی بعدی */}
+          {hasMore && (
+            <div ref={sentinelRef} style={{height:1, marginTop:40}} aria-hidden="true" />
+          )}
+
+          {/* نشانگر بارگذاری بیشتر */}
+          {hasMore && dbReady && (
+            <div style={{
+              textAlign:'center', padding:'24px 0',
+              color:'var(--text-4)', fontSize:13,
+            }}>
+              بارگذاری بیشتر…
+            </div>
+          )}
         </main>
       </div>
 
