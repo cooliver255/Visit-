@@ -9,7 +9,7 @@ function stockLabel(qty: number)  { return qty === 0 ? 'ناموجود' : qty <=
 function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : st === 'low' ? 'badge-low' : 'badge-in' }
 
 const CAT_ORDER = Object.keys(CATS)
-const PAGE_SIZE = 50   // تعداد کارت‌هایی که هر بار بارگذاری می‌شود
+const PAGE_SIZE = 15   // تعداد کارت‌هایی که هر بار بارگذاری می‌شود
 
 export default function Home() {
   const [allProducts, setAllProducts] = useState<Product[]>([])  // همه‌ی محصولات از ERP
