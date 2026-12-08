@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
+import { createClient } from '@supabase/supabase-js'
 import { addCustomer, addHistFactor, erpConfigured, toShamsiDateString, type ErpFactorDetail } from '@/lib/erpClient'
 import {
   validateReferralCode,
@@ -16,25 +17,35 @@ import { getSessionFromCookieHeader } from '@/lib/session'
  * نام/نام‌خانوادگی/موبایل دیگر از کلاینت گرفته نمی‌شود، از Session امن
  * سمت سرور خوانده می‌شود تا کسی نتواند جای شخص دیگری سفارش ثبت کند.
  *
+ * ✅ رفع باگ 404: قبلاً هر بار AddCustomer صدا می‌زد و ERP وقتی موبایل
+ * تکراری می‌دید 404 برمی‌گرداند. حالا ابتدا erp_person_id از جدول customers
+ * در Supabase خوانده می‌شود؛ فقط اگر PersonId نداشت AddCustomer فراخوانی
+ * می‌شود و نتیجه در Supabase ذخیره می‌گردد تا دفعه‌ی بعد نیازی به AddCustomer
+ * نباشد.
+ *
  * Body:
  * {
- *   items: { GoodId, GoodCode, Quantity, UnitPrice, DiscountPercent? }[],
+ *   items: { GoodId?, GoodCode, Quantity, UnitPrice, DiscountPercent? }[],
  *   deliveryType: 0 | 1,   // 0 = تحویل حضوری، 1 = ارسالی
  *   referralCode?: string  // کد معرف/تخفیفِ اختیاری — سیستم همکاری در فروش
  * }
  *
  * ✅ سیستم کد تخفیف/معرف: اگر referralCode معتبر باشد، REFERRAL_DISCOUNT_PERCENT
  * به کل سفارش تخفیف داده می‌شود و بعد از ثبت موفق فاکتور، یک پورسانت برای
- * صاحبِ کد در جدول referral_commissions (Supabase) ثبت می‌شود. واریز پورسانت
- * دستی توسط فروشگاه انجام می‌شود (نگاه کن: src/lib/referral.ts).
+ * صاحبِ کد در جدول referral_commissions (Supabase) ثبت می‌شود.
  *
  * ✅ طبق تأیید صریح تیم دیتابیس (حژبر)، از AddHistFactor استفاده می‌شود.
- *
- * ⚠️ نکته‌ی هنوز بازمانده: LocationId (نه LocationCode) با ERP_BRANCH_CODE
- * یکی نیست — مقدار واقعی را از ERP_LOCATION_ID می‌خوانیم و باید از حژبر
- * بپرسیم مقدار درستش برای این فروشگاه چیست.
  * ⚠️ IssueDate اکنون شمسی ارسال می‌شود (toShamsiDateString) طبق نمونه‌ی تأییدشده.
  */
+
+function getServiceClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  )
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).end()
 
@@ -63,17 +74,44 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const discountPercent = referral ? REFERRAL_DISCOUNT_PERCENT : 0
 
   try {
-    const customerRes = await addCustomer({
-      firstName: me.firstName,
-      lastName: me.lastName,
-      mobileNo: me.mobile,
-      isMale: true,
-      introducerMobileNo: referral?.ownerMobile,
-    })
+    // ── PersonId مشتری ──────────────────────────────────────────────────────
+    // ابتدا از جدول customers در Supabase می‌خوانیم (پر می‌شود موقع اولین لاگین
+    // در complete-signup.ts). اگر وجود داشت، دیگر AddCustomer نمی‌زنیم —
+    // این همان چیزی است که باگ 404 تکرار AddCustomer را درست می‌کند.
+    let personId: number | undefined
+    const supabase = getServiceClient()
 
+    const { data: customerRow } = await supabase
+      .from('customers')
+      .select('erp_person_id')
+      .eq('mobile', me.mobile)
+      .maybeSingle()
+
+    if (customerRow?.erp_person_id) {
+      // مشتری قبلاً در ERP ثبت شده — PersonId موجود است
+      personId = customerRow.erp_person_id
+    } else {
+      // اولین خرید: مشتری هنوز در ERP ثبت نشده — ثبتش کن
+      const customerRes = await addCustomer({
+        firstName: me.firstName,
+        lastName: me.lastName,
+        mobileNo: me.mobile,
+        isMale: true,
+        introducerMobileNo: referral?.ownerMobile,
+      })
+      personId = customerRes.Id
+
+      // PersonId را در Supabase ذخیره کن تا دفعه‌ی بعد نیازی به AddCustomer نباشد
+      await supabase
+        .from('customers')
+        .update({ erp_person_id: personId })
+        .eq('mobile', me.mobile)
+    }
+
+    // ── ساخت فاکتور ─────────────────────────────────────────────────────────
     const now = new Date()
     const factorDetails: ErpFactorDetail[] = items.map((it: any) => ({
-      GoodId: it.GoodId,
+      GoodId: it.GoodId ?? 0,
       GoodCode: it.GoodCode,
       Quantity: it.Quantity,
       UnitPrice: it.UnitPrice,
@@ -88,9 +126,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     )
     const discountAmount = rawTotal - totalPrice
 
-    // ⚠️ هنوز تأیید نشده LocationId واقعیِ فروشگاه چیست (در نمونه‌ی تست "151" بود،
-    // که با ERP_BRANCH_CODE="10" یکی نیست) — فعلاً از ERP_LOCATION_ID می‌خوانیم،
-    // این متغیر محیطی جدید را باید به Vercel اضافه کنید (با مقداری که حژبر تأیید می‌کند).
+    // ⚠️ هنوز تأیید نشده LocationId واقعیِ فروشگاه چیست (در نمونه‌ی تست "151" بود) —
+    // این متغیر محیطی را باید به Vercel اضافه کنید (با مقداری که حژبر تأیید می‌کند).
     const locationId = process.env.ERP_LOCATION_ID
     if (!locationId) {
       return res.status(500).json({ error: 'ERP_LOCATION_ID (شناسه‌ی محل) تنظیم نشده.' })
@@ -98,12 +135,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const factorRes = await addHistFactor({
       DocNo: `WEB-${now.getTime()}`,
-      PersonId: customerRes.Id,
+      PersonId: personId,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
       IssueDateTime: now.toISOString(),
       TotalPrice: totalPrice,
-      DiscountAmount: discountAmount, // ✅ قبلاً خالی می‌ماند — حالا طبق نمونه‌ی تأییدشده پر می‌شود
+      DiscountAmount: discountAmount,
       UserDiscount: 0,
       VAT: 0,
       Toll: 0,
@@ -142,7 +179,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     return res.status(200).json({
       ok: true,
-      customerId: customerRes.Id,
+      customerId: personId,
       factorId: factorRes.Id,
       discountApplied: Boolean(referral),
       totalAfterDiscount: totalPrice,
