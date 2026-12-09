@@ -41,19 +41,30 @@ export default function Home() {
   const cart = useCart()
 
   // ── ERP products ──────────────────────────────────────────────────────────
+  // ۱) اگر دفعه‌ی قبل لیست ذخیره شده، فوراً نشان بده (بدون انتظار برای ERP)
+  // ۲) هم‌زمان لیست تازه را از ERP بگیر و جایگزین کن
   useEffect(() => {
+    try {
+      const cached = localStorage.getItem('blinket_products_v1')
+      if (cached) {
+        const list = JSON.parse(cached)
+        if (Array.isArray(list) && list.length > 0) {
+          setAllProducts(list)
+          setDbReady(true)
+        }
+      }
+    } catch { /* کش مرورگر در دسترس نیست — مشکلی نیست */ }
+
     fetch('/api/erp/products')
       .then(res => res.json())
       .then(data => {
-        if (data.products) {
+        if (Array.isArray(data.products)) {
           setAllProducts(data.products)
-          setDbReady(true)
+          try { localStorage.setItem('blinket_products_v1', JSON.stringify(data.products)) } catch { /* حجم زیاد */ }
         }
       })
-      .catch(err => {
-        console.error('خطا در بارگذاری محصولات:', err)
-        setDbReady(true)
-      })
+      .catch(err => console.error('خطا در بارگذاری محصولات:', err))
+      .finally(() => setDbReady(true))   // حتی در خطا، صفحه برای همیشه در حال «بارگذاری» نماند
   }, [])
 
   // ── Infinite scroll (فقط داخل یک دسته‌ی مشخص، نه تب «همه») ──
@@ -149,12 +160,7 @@ export default function Home() {
       </Head>
 
       {/* Loading */}
-      {!dbReady && (
-        <div className="loading-screen">
-          <div className="spinner" />
-          <div className="loading-text">در حال بارگذاری محصولات…</div>
-        </div>
-      )}
+      {/* صفحه‌ی تمام‌صفحه‌ی لودینگ حذف شد؛ سایت فوراً نمایش داده می‌شود و کالاها بعداً می‌آیند */}
 
       {/* Toast */}
       <div className={`toast${toastVis ? ' show' : ''}`}>{toast}</div>
@@ -481,7 +487,24 @@ export default function Home() {
             </h1>
           </div>
 
-          {!dbReady && <div className="empty-state"><span>⏳</span>در حال بارگذاری…</div>}
+          {!dbReady && (
+            <div>
+              <div style={{textAlign:'center', padding:'8px 0 16px', color:'var(--text-4)', fontSize:13}}>
+                در حال دریافت موجودی زنده از سبزافزار… (بار اول ممکن است چند ثانیه طول بکشد)
+              </div>
+              <div className="products-grid">
+                {Array.from({length: 10}).map((_, i) => (
+                  <div key={i} className="product-card" style={{opacity:.55}}>
+                    <div className="product-card-art" style={{background:'var(--hairline)'}} />
+                    <div className="product-card-body">
+                      <div style={{height:14, width:'80%', borderRadius:6, background:'var(--hairline)'}} />
+                      <div style={{height:12, width:'50%', borderRadius:6, background:'var(--hairline)', marginTop:10}} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {dbReady && filteredProds.length === 0 && (
             <div className="empty-state">
               <img src="/mascot-question.png" alt="" />
