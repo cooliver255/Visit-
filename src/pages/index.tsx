@@ -26,6 +26,8 @@ export default function Home() {
   const toastTimer   = useRef<ReturnType<typeof setTimeout>>()
   const searchRef    = useRef<HTMLInputElement>(null)
   const sentinelRef  = useRef<HTMLDivElement>(null)   // آخر صفحه — trigger lazy load
+  const loadTimer    = useRef<ReturnType<typeof setTimeout>>()
+  const [loadingMore, setLoadingMore] = useState(false)
   const cart = useCart()
 
   // ── ERP products ──────────────────────────────────────────────────────────
@@ -44,23 +46,39 @@ export default function Home() {
       })
   }, [])
 
-  // ── Infinite scroll: با IntersectionObserver صبر می‌کنیم تا sentinel دیده شود ──
+  // ── Infinite scroll (فقط داخل یک دسته‌ی مشخص، نه تب «همه») ──
+  // وقتی کاربر واقعاً به انتهای لیست رسید (بدون پیش‌بارگذاری) ۲ ثانیه لودینگ نشان می‌دهیم
+  // و بعد ۱۵ کالای بعدی را اضافه می‌کنیم. observer بعد از هر تغییر دوباره وصل می‌شود
+  // (قبلاً فقط یک‌بار وصل می‌شد و با عوض‌کردن دسته روی موبایل از کار می‌افتاد).
+  const isCatView = activeCat !== 'all'
+  const catTotal = isCatView ? allProducts.filter(p => p.cat === activeCat).length : 0
+  const canLoadMore = isCatView && dbReady && visibleCount < catTotal
+
   useEffect(() => {
+    if (!canLoadMore || loadingMore) return
     const el = sentinelRef.current
     if (!el) return
     const obs = new IntersectionObserver(entries => {
-      if (entries[0]?.isIntersecting) {
+      if (!entries[0]?.isIntersecting) return
+      obs.disconnect()
+      setLoadingMore(true)
+      loadTimer.current = setTimeout(() => {
         setVisibleCount(prev => prev + PAGE_SIZE)
-      }
-    }, { rootMargin: '300px' })
+        setLoadingMore(false)
+      }, 2000)
+    }, { rootMargin: '0px', threshold: 0 })
     obs.observe(el)
     return () => obs.disconnect()
-  }, [dbReady])
+  }, [canLoadMore, loadingMore, visibleCount, activeCat])
 
-  // وقتی دسته‌بندی عوض می‌شود، نمای اول را ریست کن
+  // وقتی دسته‌بندی عوض می‌شود، نمای اول را ریست کن و تایمر لودینگ را لغو کن
   useEffect(() => {
+    clearTimeout(loadTimer.current)
+    setLoadingMore(false)
     setVisibleCount(PAGE_SIZE)
   }, [activeCat])
+
+  useEffect(() => () => clearTimeout(loadTimer.current), [])
 
   // ── Keyboard ──
   useEffect(() => {
@@ -96,8 +114,9 @@ export default function Home() {
     : allProducts.filter(p => p.cat === activeCat)
 
   // محدودیت تعداد نمایش (lazy load)
-  const displayProds = filteredProds.slice(0, visibleCount)
-  const hasMore = visibleCount < filteredProds.length
+  // تب «همه»: همه‌ی محصولات (هر ردیف دسته جداگانه به ۱۵ کالا محدود می‌شود)
+  // داخل یک دسته: فقط به تعداد visibleCount
+  const displayProds = activeCat === 'all' ? filteredProds : filteredProds.slice(0, visibleCount)
 
   const displayCats = activeCat === 'all'
     ? CAT_ORDER.filter(c => allProducts.some(p => p.cat === c))
@@ -418,7 +437,9 @@ export default function Home() {
           {displayCats.map((catKey, catIdx) => {
             const ci = CATS[catKey] || {label:catKey, icon:'📦', subcats:{}}
             // فقط محصولاتی که هم دسته درسته هم در محدوده‌ی visibleCount هستند
-            const catProds = displayProds.filter(p => p.cat === catKey)
+            const catAll = displayProds.filter(p => p.cat === catKey)
+            // تب «همه»: فقط ۱۵ کالای اول هر دسته؛ بقیه با «مشاهده همه»
+            const catProds = activeCat === 'all' ? catAll.slice(0, PAGE_SIZE) : catAll
             if (catProds.length === 0) return null
 
             // ── نمای «همه»: هر دسته یک ردیف افقیِ قابل‌اسکرول ──
@@ -521,22 +542,25 @@ export default function Home() {
           })}
 
           {/* Sentinel + نشانگر بارگذاری بیشتر */}
-          {hasMore && dbReady && (
+          {canLoadMore && (
             <div ref={sentinelRef} style={{
               display:'flex', flexDirection:'column', alignItems:'center',
-              gap:10, padding:'32px 0 48px',
+              justifyContent:'center', gap:10, minHeight:110, padding:'24px 0 40px',
             }}>
-              {/* spinner */}
-              <div style={{
-                width:28, height:28,
-                border:'3px solid var(--hairline)',
-                borderTopColor:'var(--green-1)',
-                borderRadius:'50%',
-                animation:'spin 0.8s linear infinite',
-              }} />
-              <div style={{fontSize:13, color:'var(--text-4)'}}>
-                در حال بارگذاری… ({Math.min(visibleCount, filteredProds.length)} از {filteredProds.length})
-              </div>
+              {loadingMore && (
+                <>
+                  <div style={{
+                    width:30, height:30,
+                    border:'3px solid var(--hairline)',
+                    borderTopColor:'var(--green-1)',
+                    borderRadius:'50%',
+                    animation:'spin 0.8s linear infinite',
+                  }} />
+                  <div style={{fontSize:13, color:'var(--text-4)'}}>
+                    در حال بارگذاری… ({Math.min(visibleCount, catTotal)} از {catTotal})
+                  </div>
+                </>
+              )}
               <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
           )}
