@@ -259,20 +259,26 @@ export async function checkStock(
   return unwrapValues<ErpStockCheckItem>(await res.json())
 }
 
-/** ثبت مشتری جدید در دفتر مرکزی */
+/** ثبت مشتری جدید در دفتر مرکزی
+ *
+ * نام endpoint از متغیر محیطی ERP_ADD_CUSTOMER_PATH خونده می‌شه.
+ * پیش‌فرض: /api/linkJSONEShopAddCustomer
+ * اگه ERP مسیر دیگه‌ای داره، همون رو در Vercel env بذار.
+ */
 export async function addCustomer(customer: ErpCustomerInput): Promise<{ Id: number }> {
+  const path = process.env.ERP_ADD_CUSTOMER_PATH ?? '/api/linkJSONEShopAddCustomer'
   const qs = new URLSearchParams(
     Object.entries(customer).reduce((acc, [k, v]) => {
       if (v !== undefined) acc[k] = String(v)
       return acc
     }, {} as Record<string, string>)
   )
-  const res = await erpFetch(`/api/linkJSONEShopAddCustomer?${qs.toString()}`, { method: 'POST' })
+  const res = await erpFetch(`${path}?${qs.toString()}`, { method: 'POST' })
   if (!res.ok) {
-    // body پاسخ را می‌خوانیم — ERP ممکن است PersonId مشتری قبلی را در body برگرداند
     let body: any = {}
     try { body = await res.json() } catch { try { body = await res.text() } catch { /* ignore */ } }
     console.error('addCustomer error body:', JSON.stringify(body))
+    console.error('addCustomer path was:', path)
     const err: any = new Error(`خطا در ثبت مشتری (${res.status})`)
     err.body = body
     err.status = res.status
