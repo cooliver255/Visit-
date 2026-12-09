@@ -22,6 +22,16 @@ export default function Home() {
   const [toast, setToast]         = useState('')
   const [toastVis, setToastVis]   = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [me, setMe] = useState<{ mobile: string; firstName: string; lastName: string } | null>(null)
+
+  // اطلاعات کاربر لاگین‌کرده برای نمایش در پروفایل
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) setMe(d) })
+      .catch(() => {})
+  }, [])
 
   const toastTimer   = useRef<ReturnType<typeof setTimeout>>()
   const searchRef    = useRef<HTMLInputElement>(null)
@@ -83,7 +93,7 @@ export default function Home() {
   // ── Keyboard ──
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setSearchOpen(false); setCartOpen(false); setMobileMenuOpen(false) }
+      if (e.key === 'Escape') { setSearchOpen(false); setCartOpen(false); setMobileMenuOpen(false); setProfileOpen(false) }
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setSearchOpen(true) }
     }
     document.addEventListener('keydown', h)
@@ -91,9 +101,9 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    document.body.style.overflow = (searchOpen || cartOpen || mobileMenuOpen) ? 'hidden' : ''
+    document.body.style.overflow = (searchOpen || cartOpen || mobileMenuOpen || profileOpen) ? 'hidden' : ''
     if (searchOpen) setTimeout(() => searchRef.current?.focus(), 60)
-  }, [searchOpen, cartOpen, mobileMenuOpen])
+  }, [searchOpen, cartOpen, mobileMenuOpen, profileOpen])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg); setToastVis(true)
@@ -124,7 +134,7 @@ export default function Home() {
 
   const searchHits = searchQ.length < 1 ? allProducts.slice(0, 12)
     : allProducts.filter(p =>
-        p.name.includes(searchQ) || p.description.includes(searchQ) ||
+        p.name.includes(searchQ) || (p.description || '').includes(searchQ) ||
         (CATS[p.cat]?.label || '').includes(searchQ) ||
         (CATS[p.cat]?.subcats[p.subcat] || '').includes(searchQ)
       )
@@ -232,6 +242,44 @@ export default function Home() {
         </div>
       )}
 
+      {/* Profile */}
+      {profileOpen && (
+        <div className="modal-bg open visible"
+          onClick={e => { if (e.target === e.currentTarget) setProfileOpen(false) }}>
+          <div className="modal" style={{maxWidth:380}}>
+            <div className="modal-top">
+              <div className="modal-title">👤 پروفایل من</div>
+              <button className="modal-close" onClick={() => setProfileOpen(false)}>✕</button>
+            </div>
+
+            <div className="form-grid">
+              <div className="summary-row">
+                <span className="summary-label">نام</span>
+                <span className="summary-num">{me ? `${me.firstName} ${me.lastName}` : '…'}</span>
+              </div>
+              <div className="summary-row">
+                <span className="summary-label">شماره موبایل</span>
+                <span className="summary-num" style={{direction:'ltr'}}>{me?.mobile ?? '…'}</span>
+              </div>
+
+              <button
+                onClick={async () => {
+                  await fetch('/api/auth/logout', { method: 'POST' })
+                  window.location.href = '/login'
+                }}
+                style={{
+                  marginTop:8, width:'100%', padding:'12px 16px',
+                  borderRadius:'var(--r-md)', border:'1px solid rgba(255,59,48,0.35)',
+                  background:'var(--danger-bg)', color:'var(--danger)',
+                  fontSize:14, fontWeight:700, fontFamily:'var(--font)', cursor:'pointer',
+                }}>
+                خروج از حساب
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Menu */}
       {mobileMenuOpen && (
         <div className="mobile-menu open visible"
@@ -317,6 +365,12 @@ export default function Home() {
           </div>
 
           <div className="header-actions">
+            {/* دکمه جستجو — فقط روی موبایل/تبلت (نوار جستجوی دسکتاپ زیر ۹۲۰px مخفی می‌شود) */}
+            <button className="header-btn mobile-search-btn" title="جستجو" aria-label="جستجو"
+              onClick={() => setSearchOpen(true)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            </button>
+            <style>{`.mobile-search-btn{display:none}@media (max-width:920px){.mobile-search-btn{display:flex;align-items:center;justify-content:center}}`}</style>
             <button className="header-btn" style={{position:'relative'}} onClick={() => setCartOpen(true)}>
               🛒 سبد
               {cart.totalCount > 0 && (
@@ -327,11 +381,8 @@ export default function Home() {
                 }}>{cart.totalCount}</span>
               )}
             </button>
-            <button className="header-btn" title="خروج از حساب" onClick={async () => {
-              await fetch('/api/auth/logout', { method: 'POST' })
-              window.location.href = '/login'
-            }}>
-              خروج
+            <button className="header-btn" title="پروفایل" onClick={() => setProfileOpen(true)}>
+              👤 پروفایل
             </button>
           </div>
         </div>
