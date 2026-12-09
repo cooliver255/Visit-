@@ -183,6 +183,10 @@ export default function Home() {
                         <div className="sr-sub">{ci.label} · {ci.subcats[p.subcat] || p.subcat}</div>
                       </div>
                       <span className={`stock-badge ${badgeClass(st)} sr-badge`}>{stockLabel(p.qty)}</span>
+                      <button className="btn-add" style={{padding:'6px 12px',fontSize:12.5,flexShrink:0}}
+                        onClick={e => { e.stopPropagation(); addToCart(p) }} disabled={p.qty === 0}>
+                        🛒 افزودن
+                      </button>
                     </div>
                   )
                 })}
