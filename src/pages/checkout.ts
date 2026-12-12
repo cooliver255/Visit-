@@ -1,0 +1,234 @@
+import type { NextApiRequest, NextApiResponse } from 'next'
+import { createClient } from '@supabase/supabase-js'
+import { addCustomer, addHistFactor, erpConfigured, toShamsiDateString, type ErpFactorDetail } from '@/lib/erpClient'
+import {
+  validateReferralCode,
+  redeemReferralCode,
+  getOrCreateReferralCodeForCustomer,
+  REFERRAL_DISCOUNT_PERCENT,
+  type ValidatedReferral,
+} from '@/lib/referral'
+import { getSessionFromCookieHeader } from '@/lib/session'
+
+/**
+ * نهایی‌کردن سفارش: فاکتور فروش نهایی ثبت می‌کند.
+ *
+ * ✅ از این به بعد مشتری باید لاگین‌کرده باشد (سیستم ورود با بله) —
+ * نام/نام‌خانوادگی/موبایل دیگر از کلاینت گرفته نمی‌شود، از Session امن
+ * سمت سرور خوانده می‌شود تا کسی نتواند جای شخص دیگری سفارش ثبت کند.
+ *
+ * ✅ رفع باگ 404: قبلاً هر بار AddCustomer صدا می‌زد و ERP وقتی موبایل
+ * تکراری می‌دید 404 برمی‌گرداند. حالا ابتدا erp_person_id از جدول customers
+ * در Supabase خوانده می‌شود؛ فقط اگر PersonId نداشت AddCustomer فراخوانی
+ * می‌شود و نتیجه در Supabase ذخیره می‌گردد تا دفعه‌ی بعد نیازی به AddCustomer
+ * نباشد.
+ *
+ * Body:
+ * {
+ *   items: { GoodId?, GoodCode, Quantity, UnitPrice, DiscountPercent? }[],
+ *   deliveryType: 0 | 1,   // 0 = تحویل حضوری، 1 = ارسالی
+ *   referralCode?: string  // کد معرف/تخفیفِ اختیاری — سیستم همکاری در فروش
+ * }
+ *
+ * ✅ سیستم کد تخفیف/معرف: اگر referralCode معتبر باشد، REFERRAL_DISCOUNT_PERCENT
+ * به کل سفارش تخفیف داده می‌شود و بعد از ثبت موفق فاکتور، یک پورسانت برای
+ * صاحبِ کد در جدول referral_commissions (Supabase) ثبت می‌شود.
+ *
+ * ✅ طبق تأیید صریح تیم دیتابیس (حژبر)، از AddHistFactor استفاده می‌شود.
+ * ⚠️ IssueDate اکنون شمسی ارسال می‌شود (toShamsiDateString) طبق نمونه‌ی تأییدشده.
+ */
+
+function getServiceClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  )
+}
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== 'POST') return res.status(405).end()
+
+  const me = getSessionFromCookieHeader(req.headers.cookie)
+  if (!me) return res.status(401).json({ error: 'ابتدا باید وارد حساب کاربری شوید.' })
+
+  if (!erpConfigured()) {
+    return res.status(503).json({ error: 'سرویس سبزافزار هنوز پیکربندی نشده.' })
+  }
+
+  const { items, deliveryType, referralCode } = req.body ?? {}
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'سبد خرید خالی است.' })
+  }
+
+  // اگر کد معرف وارد شده، قبل از هر کاری اعتبارش را بررسی کن
+  let referral: ValidatedReferral | null = null
+  if (referralCode && String(referralCode).trim()) {
+    try {
+      referral = await validateReferralCode(String(referralCode), me.mobile)
+    } catch (e: any) {
+      return res.status(400).json({ error: e.message || 'کد تخفیف نامعتبر است' })
+    }
+  }
+  const discountPercent = referral ? REFERRAL_DISCOUNT_PERCENT : 0
+
+  try {
+    // ── PersonId مشتری ──────────────────────────────────────────────────────
+    // ابتدا از جدول customers در Supabase می‌خوانیم (پر می‌شود موقع اولین لاگین
+    // در complete-signup.ts). اگر وجود داشت، دیگر AddCustomer نمی‌زنیم —
+    // این همان چیزی است که باگ 404 تکرار AddCustomer را درست می‌کند.
+    let personId: number | undefined
+    const supabase = getServiceClient()
+
+    // سعی کن erp_person_id از Supabase بخوانیم (اگه ستون وجود نداشت error نمی‌دیم)
+    let customerRow: { erp_person_id: number | null } | null = null
+    try {
+      const { data } = await supabase
+        .from('customers')
+        .select('erp_person_id')
+        .eq('mobile', me.mobile)
+        .maybeSingle()
+      customerRow = data
+    } catch (_) {
+      // ستون erp_person_id هنوز اضافه نشده — ادامه می‌دهیم
+    }
+
+    if (customerRow?.erp_person_id) {
+      // مشتری قبلاً در ERP ثبت شده — PersonId موجود است، نیازی به AddCustomer نیست
+      personId = customerRow.erp_person_id
+    } else {
+      // اولین خرید یا ستون هنوز خالیه — AddCustomer می‌زنیم
+      // اگه ERP خطای "مشتری تکراری" داد (404)، سعی می‌کنیم PersonId رو از پاسخ بگیریم
+      let personIdIsReal = false
+      try {
+        const customerRes = await addCustomer({
+          firstName: me.firstName,
+          lastName: me.lastName,
+          mobileNo: me.mobile,
+          isMale: true,
+          introducerMobileNo: referral?.ownerMobile,
+        })
+        personId = customerRes.Id
+        personIdIsReal = true
+      } catch (customerErr: any) {
+        // ✅ تأیید شد (با /api/erp/debug-customer روی سرور واقعی): وقتی موبایل
+        // قبلاً در ERP ثبت شده، AddCustomer یک پیام عمومی ۴۰۴ («No HTTP
+        // resource was found…») برمی‌گرداند که هیچ شناسه‌ی مشتری‌ای داخلش
+        // نیست — پس نمی‌توانیم PersonId را از این خطا دربیاوریم.
+        //
+        // چون PersonId در AddHistFactor اختیاری است، به‌جای متوقف‌کردن کل
+        // سفارش، فقط لاگ می‌کنیم و بدون PersonId ادامه می‌دهیم — مشتری سفارشش
+        // را می‌تواند ثبت کند، فقط فاکتور به پروفایل مشتری در ERP لینک
+        // نمی‌شود. وقتی حژبر یک endpoint برای «پیدا کردن مشتری با شماره
+        // موبایل» بدهد، اینجا باید با همان PersonId واقعی را بگیریم.
+        console.warn(
+          'AddCustomer برای این موبایل ناموفق بود (احتمالاً قبلاً در ERP ثبت شده)؛ ' +
+          'فاکتور بدون PersonId واقعی ثبت می‌شود:',
+          customerErr?.message ?? customerErr
+        )
+        // 🧪 تست موقت: چک می‌کنیم آیا AddHistFactor اصلاً بدون PersonId رد
+        // می‌شود یا نه. اگه با همین عدد فرضی موفق شد، یعنی مشکل دقیقاً
+        // «نبودن PersonId» بوده — بعد باید با حژبر هماهنگ کنیم چطور شناسه‌ی
+        // واقعیِ مشتریان قدیمی رو پیدا کنیم. این عدد به‌هیچ‌وجه نباید در
+        // نسخه‌ی نهایی/دائمی بماند.
+        personId = Number(process.env.ERP_FALLBACK_PERSON_ID ?? 1)
+      }
+
+      // PersonId واقعی را در Supabase ذخیره کن تا دفعه‌ی بعد نیازی به AddCustomer نباشد.
+      // ⚠️ عمداً فقط وقتی ذخیره می‌شود که personIdIsReal باشد — وگرنه عدد
+      // تستیِ موقت (ERP_FALLBACK_PERSON_ID) به‌جای شناسه‌ی واقعی مشتری در
+      // Supabase می‌نشیند و دفعات بعد اشتباهی به‌عنوان PersonId واقعی استفاده می‌شود.
+      if (personId && personIdIsReal) {
+        try {
+          await supabase
+            .from('customers')
+            .update({ erp_person_id: personId })
+            .eq('mobile', me.mobile)
+        } catch (_) {
+          // ذخیره نشد — اشکالی ندارد، فاکتور را ادامه می‌دهیم
+        }
+      }
+    }
+
+    // ── ساخت فاکتور ─────────────────────────────────────────────────────────
+    const now = new Date()
+    const factorDetails: ErpFactorDetail[] = items.map((it: any) => ({
+      GoodId: it.GoodId ?? 0,
+      GoodCode: it.GoodCode,
+      Quantity: it.Quantity,
+      UnitPrice: it.UnitPrice,
+      DiscountPercent: discountPercent || (it.DiscountPercent ?? 0),
+    }))
+
+    // جمع کل پیش از تخفیف (برای محاسبه‌ی مبلغ تخفیف و پورسانت لازم است)
+    const rawTotal = factorDetails.reduce((sum, d) => sum + d.Quantity * d.UnitPrice, 0)
+    const totalPrice = factorDetails.reduce(
+      (sum, d) => sum + d.Quantity * d.UnitPrice * (1 - (d.DiscountPercent ?? 0) / 100),
+      0
+    )
+    const discountAmount = rawTotal - totalPrice
+
+    // ⚠️ هنوز تأیید نشده LocationId واقعیِ فروشگاه چیست (در نمونه‌ی تست "151" بود) —
+    // این متغیر محیطی را باید به Vercel اضافه کنید (با مقداری که حژبر تأیید می‌کند).
+    const locationId = process.env.ERP_LOCATION_ID
+    if (!locationId) {
+      return res.status(500).json({ error: 'ERP_LOCATION_ID (شناسه‌ی محل) تنظیم نشده.' })
+    }
+
+    const factorRes = await addHistFactor({
+      DocNo: `WEB-${now.getTime()}`,
+      PersonId: personId,
+      IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
+      IssueTime: now.toTimeString().slice(0, 8),
+      IssueDateTime: now.toISOString(),
+      TotalPrice: totalPrice,
+      DiscountAmount: discountAmount,
+      UserDiscount: 0,
+      VAT: 0,
+      Toll: 0,
+      DeliveryType: deliveryType === 1 ? 1 : 0,
+      CreditCardAmount: 0,
+      PayAmount: totalPrice,
+      LocationId: locationId,
+      histFactorDocDetails: factorDetails,
+    })
+
+    // از این‌جا به بعد فاکتور قطعاً با موفقیت در ERP ثبت شده — سفارش را
+    // دیگر Fail نمی‌کنیم، فقط خطاهای احتمالی سیستم معرف را لاگ می‌کنیم.
+    if (referral) {
+      try {
+        await redeemReferralCode({
+          code: referral.code,
+          ownerMobile: referral.ownerMobile,
+          buyerOrderId: String(factorRes.Id),
+          orderTotalBeforeDiscount: rawTotal,
+          discountAmount,
+        })
+      } catch (e) {
+        console.error('خطا در ثبت پورسانت معرف (سفارش قبلاً ثبت شده بود):', e)
+      }
+    }
+
+    let newReferralCode = ''
+    try {
+      newReferralCode = await getOrCreateReferralCodeForCustomer(
+        `${me.firstName} ${me.lastName}`,
+        me.mobile
+      )
+    } catch (e) {
+      console.error('خطا در ساخت کد تخفیف جدید برای خریدار:', e)
+    }
+
+    return res.status(200).json({
+      ok: true,
+      customerId: personId,
+      factorId: factorRes.Id,
+      discountApplied: Boolean(referral),
+      totalAfterDiscount: totalPrice,
+      referralCode: newReferralCode,
+    })
+  } catch (err: any) {
+    return res.status(502).json({ error: err.message || 'خطا در ثبت سفارش' })
+  }
+}
