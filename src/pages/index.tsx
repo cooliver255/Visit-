@@ -555,7 +555,6 @@ export default function Home() {
                                   ? <>{(p.price ?? 0).toLocaleString('fa-IR')}<span className="price-unit"> ریال</span></>
                                   : 'قیمت در حال دریافت'}
                               </div>
-                              <div className="product-card-desc">{ci.label}</div>
                               <div className="product-card-footer">
                                 <span className={`stock-badge ${badgeClass(st)}`}>{stockLabel(p.qty)}</span>
                                 <button className="btn-add" style={{padding:'7px 14px',fontSize:12.5}}
@@ -588,10 +587,11 @@ export default function Home() {
             return (
               <div key={catKey} className="cat-block">
                 {Object.entries(subcatGroups).map(([sc, items]) => {
-                  const scLabel = ci.subcats[sc] || sc
+                  // اگر زیردسته‌ی واقعی تعریف نشده («other»)، عنوانی نمایش داده نشود
+                  const scLabel = sc !== 'other' ? (ci.subcats[sc] || sc) : ''
                   return (
                     <div key={sc} style={{marginBottom:20}}>
-                      <div className="subcat-label">{scLabel}</div>
+                      {scLabel && <div className="subcat-label">{scLabel}</div>}
                       <div className="products-grid">
                         {items.map(p => {
                           const st = stockStatus(p.qty)
@@ -610,7 +610,6 @@ export default function Home() {
                                     ? <>{(p.price ?? 0).toLocaleString('fa-IR')}<span className="price-unit"> ریال</span></>
                                     : 'قیمت در حال دریافت'}
                                 </div>
-                                <div className="product-card-desc">{scLabel}</div>
                                 <div className="product-card-footer">
                                   <span className={`stock-badge ${badgeClass(st)}`}>
                                     {stockLabel(p.qty)}
