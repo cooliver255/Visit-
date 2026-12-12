@@ -9,6 +9,9 @@ export type Product = {
   id: string
   name: string
   cat: string
+  // وقتی دسته از تگ دستی سوپابیس نیامده و از خودِ سبزافزار (GoodGroupName) ساخته شده،
+  // برچسب نمایشی همین‌جاست (چون cat در این حالت یک کلید ساختگی مثل "erp_123" است)
+  catLabel?: string
   subcat: string
   description: string
   qty: number
