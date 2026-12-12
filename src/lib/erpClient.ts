@@ -271,7 +271,13 @@ export async function checkStock(
  * اگه ERP مسیر دیگه‌ای داره، همون رو در Vercel env بذار.
  */
 export async function addCustomer(customer: ErpCustomerInput): Promise<{ Id: number }> {
-  const path = process.env.ERP_ADD_CUSTOMER_PATH ?? '/api/linkJSONEShopAddCustomer'
+  // ⚠️ محافظتی: اگه متغیر محیطی ERP_ADD_CUSTOMER_PATH بدون "/" اول ست شده
+  // باشه (مثلاً "api/linkJSONEShopAddCustomer")، به ERP_BASE_URL می‌چسبد و
+  // می‌شه چیزی مثل "...4217api/..." که اصلاً URL معتبر نیست و باعث خطای
+  // "Failed to parse URL" می‌شه (نه خطای واقعی از سمت ERP). این خط همیشه
+  // یک "/" اول رو تضمین می‌کنه، فارغ از این‌که متغیر محیطی چطور ست شده.
+  const rawPath = process.env.ERP_ADD_CUSTOMER_PATH ?? '/api/linkJSONEShopAddCustomer'
+  const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`
   const qs = new URLSearchParams(
     Object.entries(customer).reduce((acc, [k, v]) => {
       if (v !== undefined) acc[k] = String(v)
@@ -312,10 +318,23 @@ export async function addCustomer(customer: ErpCustomerInput): Promise<{ Id: num
   return { Id: id }
 }
 
+/** کمک‌تابع: وقتی پاسخ ERP ناموفق است، بدنه‌ی خطا را هم (نه فقط status) در پیام و لاگ می‌گذارد
+ * تا به‌جای «خطا (400)» خشک، دقیقاً معلوم باشد ERP چرا رد کرده. */
+async function throwErpError(res: Response, label: string): Promise<never> {
+  let body: any = {}
+  try { body = await res.json() } catch { try { body = await res.text() } catch { /* ignore */ } }
+  console.error(`${label} error body:`, JSON.stringify(body))
+  const detail = typeof body === 'string' ? body : (body?.Message ?? body?.message ?? JSON.stringify(body))
+  const err: any = new Error(`${label} (${res.status})${detail ? `: ${detail}` : ''}`)
+  err.body = body
+  err.status = res.status
+  throw err
+}
+
 /** ثبت فاکتور فروش موقت */
 export async function addFactor(factor: ErpFactorInput): Promise<{ Id: number }> {
   const res = await erpFetch(`/api/LinkJSONEShopAddFactor`, { method: 'POST', body: JSON.stringify(factor) })
-  if (!res.ok) throw new Error(`خطا در ثبت فاکتور (${res.status})`)
+  if (!res.ok) return throwErpError(res, 'خطا در ثبت فاکتور')
   return res.json()
 }
 
@@ -328,7 +347,7 @@ export async function addHistFactor(
   factor: ErpFactorInput & { LocationId: string }
 ): Promise<{ Id: number }> {
   const res = await erpFetch(`/api/linkJSONEShopAddHistFactor`, { method: 'POST', body: JSON.stringify(factor) })
-  if (!res.ok) throw new Error(`خطا در ثبت فاکتور نهایی (${res.status})`)
+  if (!res.ok) return throwErpError(res, 'خطا در ثبت فاکتور نهایی')
   return res.json()
 }
 
