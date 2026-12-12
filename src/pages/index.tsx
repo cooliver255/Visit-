@@ -1,6 +1,6 @@
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import Head from 'next/head'
-import { CATS, type Product } from '@/lib/supabase'
+import { CATS as BASE_CATS, type Product } from '@/lib/supabase'
 import { useCart } from '@/lib/cart'
 import { CategoryIcon } from '@/lib/categoryIcons'
 
@@ -8,7 +8,6 @@ function stockStatus(qty: number) { return qty === 0 ? 'out' : qty <= 3 ? 'low' 
 function stockLabel(qty: number)  { return qty === 0 ? 'ناموجود' : qty <= 3 ? 'رو به اتمام' : 'موجود' }
 function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : st === 'low' ? 'badge-low' : 'badge-in' }
 
-const CAT_ORDER = Object.keys(CATS)
 const PAGE_SIZE = 15   // تعداد کارت‌هایی که هر بار بارگذاری می‌شود
 
 export default function Home() {
@@ -39,6 +38,23 @@ export default function Home() {
   const loadTimer    = useRef<ReturnType<typeof setTimeout>>()
   const [loadingMore, setLoadingMore] = useState(false)
   const cart = useCart()
+
+  // ── دسته‌بندی‌ها: ترکیب تاکسونومی فارسی دستی (BASE_CATS) + دسته‌های خودِ سبزافزار ──
+  // هر کالایی که در سوپابیس دستی تگ نشده، دسته‌اش از GoodGroupName/GoodGroupCode ERP
+  // می‌آید (در erp/products.ts به شکل cat: "erp_<GoodGroupCode>" و catLabel: GoodGroupName
+  // ساخته شده). این دسته‌های پویا اینجا به‌صورت خودکار به فهرست اضافه می‌شوند تا
+  // هیچ کالایی دیگر فقط زیر «سایر» گم نشود.
+  const CATS = useMemo(() => {
+    const merged: Record<string, { label: string; icon: string; subcats: Record<string, string> }> = { ...BASE_CATS }
+    allProducts.forEach(p => {
+      if (!merged[p.cat]) {
+        merged[p.cat] = { label: p.catLabel || p.cat, icon: '📦', subcats: {} }
+      }
+    })
+    return merged
+  }, [allProducts])
+
+  const CAT_ORDER = useMemo(() => Object.keys(CATS), [CATS])
 
   // ── ERP products ──────────────────────────────────────────────────────────
   // ۱) اگر دفعه‌ی قبل لیست ذخیره شده، فوراً نشان بده (بدون انتظار برای ERP)
