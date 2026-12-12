@@ -17,6 +17,10 @@ export type Product = {
   qty: number
   price?: number // ⚠️ فعلاً در Supabase وجود ندارد — تا اتصال واقعی API سبزافزار، 0 فرض می‌شود
   updated_at?: string
+  // ✅ شناسه‌ی عددی واقعی کالا در ERP (GoodId). قبلاً تا این‌جا می‌آمد ولی به
+  // سبد خرید و بعد به AddHistFactor نمی‌رسید — همیشه GoodId=0 فرستاده می‌شد
+  // و همین باعث خطای «۴۰۰ The request is invalid» در ثبت فاکتور می‌شد.
+  goodId?: number
 }
 
 export const CATS: Record<string, { label: string; icon: string; subcats: Record<string, string> }> = {
