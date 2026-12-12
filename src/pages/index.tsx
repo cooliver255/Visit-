@@ -10,6 +10,22 @@ function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : st === '
 
 const PAGE_SIZE = 15   // تعداد کارت‌هایی که هر بار بارگذاری می‌شود
 
+// ── جایگاه تبلیغ ۴تایی (بین ۳ دسته‌بندی اول صفحه‌ی خانه) ──
+// فعلاً فقط placeholder است؛ هر خانه بعداً با یک بنر/عکس واقعی تبلیغ پر می‌شود.
+function AdGrid({ slot }: { slot: number }) {
+  const tiles = [0, 1, 2, 3]
+  return (
+    <div className="ad-grid">
+      {tiles.map(i => (
+        <div key={i} className={`ad-tile ad-tile-pal-${(slot * 4 + i) % 4}`}>
+          <span className="ad-tile-icon">🖼️</span>
+          <span className="ad-tile-label">جای تبلیغ</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function Home() {
   const [allProducts, setAllProducts] = useState<Product[]>([])  // همه‌ی محصولات از ERP
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)    // چند تا نشان داده می‌شود
@@ -372,53 +388,29 @@ export default function Home() {
       {/* ══ HEADER ══ */}
       <header className="header">
         <div className="header-top">
-          {/* Hamburger mobile */}
-          <button className="header-btn" style={{display:'none'}} id="hamburger-btn"
-            onClick={() => setMobileMenuOpen(true)}>
+          {/* دکمه منو — سمت راست سرچ‌بار */}
+          <button className="header-btn" id="hamburger-btn"
+            onClick={() => setMobileMenuOpen(true)} title="منو" aria-label="منو">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
 
+          {/* سرچ‌بار — وسط و بزرگ */}
+          <div className="header-search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            <input type="text" placeholder="جستجو در محصولات…" readOnly
+              onClick={() => setSearchOpen(true)} style={{cursor:'pointer'}} />
+          </div>
+
+          {/* لوگو — سمت چپ سرچ‌بار */}
           <div className="header-brand">
             <div className="brand-logo"><img src="/logo-icon.png" alt="Blinket" /></div>
             <div className="brand-name">Blinket</div>
-          </div>
-
-          <div className="header-search">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            <input type="text" placeholder="جستجو در محصولات…" readOnly
-              onClick={() => setSearchOpen(true)} style={{cursor:'pointer'}} />
-            <span style={{fontSize:11,opacity:.6,flexShrink:0}}>Ctrl K</span>
-          </div>
-
-          <div className="header-actions">
-            {/* دکمه جستجو — فقط روی موبایل/تبلت (نوار جستجوی دسکتاپ زیر ۹۲۰px مخفی می‌شود) */}
-            <button className="header-btn mobile-search-btn" title="جستجو" aria-label="جستجو"
-              onClick={() => setSearchOpen(true)}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            </button>
-            <style>{`.mobile-search-btn{display:none}@media (max-width:920px){.mobile-search-btn{display:flex;align-items:center;justify-content:center}}`}</style>
-            <button className="header-btn" style={{position:'relative'}} onClick={() => setCartOpen(true)}>
-              🛒 سبد
-              {cart.totalCount > 0 && (
-                <span style={{
-                  position:'absolute', top:-6, left:-6, background:'var(--danger)', color:'#fff',
-                  fontSize:10, fontWeight:800, minWidth:17, height:17, borderRadius:'var(--r-pill)',
-                  display:'flex', alignItems:'center', justifyContent:'center', padding:'0 4px',
-                }}>{cart.totalCount}</span>
-              )}
-            </button>
-            <button className="header-btn" title="پروفایل" onClick={() => setProfileOpen(true)}>
-              👤 پروفایل
-            </button>
           </div>
         </div>
 
         {/* Category nav row */}
         <div className="header-nav">
           <div className="header-nav-inner">
-            <button className={`nav-cat${activeCat==='all'?' active':''}`} onClick={() => setActiveCat('all')}>
-              همه ({allProducts.length})
-            </button>
             {CAT_ORDER.map(k => {
               const count = allProducts.filter(p=>p.cat===k).length
               if (count === 0) return null
@@ -482,14 +474,11 @@ export default function Home() {
         {/* MAIN */}
         <main className="main">
           {activeCat === 'all' && (
-            <div className="hero-banner">
-              <div className="hero-text">
-                <div className="hero-eyebrow">🧡 Blinket</div>
-                <div className="hero-title">خریدت رو به <b>Blinket</b> بسپار</div>
-                <div className="hero-sub">سریع، مطمئن، و با یه پاندای خوش‌قول کنارت تا در خونه‌ت 🧡</div>
-              </div>
-              <div className="hero-mascot">
-                <img src="/mascot-hero.png" alt="Blinket" />
+            // بنر بالای صفحه: ریل افقیِ اسکرول‌شونده (آماده برای چند تبلیغ در آینده)
+            // فعلاً فقط همین یک اسلاید ثابت نمایش داده می‌شود.
+            <div className="hero-carousel">
+              <div className="hero-slide">
+                <img src="/hero-banner-1.webp" alt="بخر و ببر — Blinket" />
               </div>
             </div>
           )}
@@ -540,43 +529,50 @@ export default function Home() {
             if (activeCat === 'all') {
               const palClass = `cat-row-pal-${catIdx % 4}`
               return (
-                <div key={catKey} className={`cat-row-block ${palClass}`}>
-                  <div className="cat-row-header">
-                    <span className="cat-row-icon"><CategoryIcon cat={catKey} size={19} /></span>
-                    <span className="cat-row-name">{ci.label}</span>
-                    <span className="cat-row-badge">{allProducts.filter(p=>p.cat===catKey).length} کالا</span>
-                    <button className="cat-row-more" onClick={() => setActiveCat(catKey)}>
-                      مشاهده همه ←
-                    </button>
-                  </div>
-                  <div className="cat-row-scroll">
-                    {catProds.map(p => {
-                      const st = stockStatus(p.qty)
-                      return (
-                        <div key={p.id} className="product-card">
-                          <div className="product-card-art">
-                            <CategoryIcon cat={catKey} size={34} />
-                            {st === 'out' && <div className="card-out-overlay">ناموجود</div>}
-                          </div>
-                          <div className="product-card-body">
-                            <div className="product-card-name">{p.name}</div>
-                            <div className="product-card-desc">
-                              {(p.price ?? 0) > 0
-                                ? `${(p.price ?? 0).toLocaleString('fa-IR')} ریال`
-                                : ci.label}
+                <div key={catKey}>
+                  <div className={`cat-row-block ${palClass}`}>
+                    <div className="cat-row-header">
+                      <span className="cat-row-icon"><CategoryIcon cat={catKey} size={19} /></span>
+                      <span className="cat-row-name">{ci.label}</span>
+                      <span className="cat-row-badge">{allProducts.filter(p=>p.cat===catKey).length} کالا</span>
+                      <button className="cat-row-more" onClick={() => setActiveCat(catKey)}>
+                        مشاهده همه ←
+                      </button>
+                    </div>
+                    <div className="cat-row-scroll">
+                      {catProds.map(p => {
+                        const st = stockStatus(p.qty)
+                        return (
+                          <div key={p.id} className="product-card">
+                            <div className="product-card-art">
+                              <CategoryIcon cat={catKey} size={34} />
+                              {st === 'out' && <div className="card-out-overlay">ناموجود</div>}
                             </div>
-                            <div className="product-card-footer">
-                              <span className={`stock-badge ${badgeClass(st)}`}>{stockLabel(p.qty)}</span>
-                              <button className="btn-add" style={{padding:'7px 14px',fontSize:12.5}}
-                                onClick={() => addToCart(p)} disabled={p.qty === 0}>
-                                🛒 افزودن
-                              </button>
+                            <div className="product-card-body">
+                              <div className="product-card-name">{p.name}</div>
+                              <div className="product-card-price">
+                                {(p.price ?? 0) > 0
+                                  ? <>{(p.price ?? 0).toLocaleString('fa-IR')}<span className="price-unit"> ریال</span></>
+                                  : 'قیمت در حال دریافت'}
+                              </div>
+                              <div className="product-card-desc">{ci.label}</div>
+                              <div className="product-card-footer">
+                                <span className={`stock-badge ${badgeClass(st)}`}>{stockLabel(p.qty)}</span>
+                                <button className="btn-add" style={{padding:'7px 14px',fontSize:12.5}}
+                                  onClick={() => addToCart(p)} disabled={p.qty === 0}>
+                                  🛒 افزودن
+                                </button>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      )
-                    })}
+                        )
+                      })}
+                    </div>
                   </div>
+
+                  {/* بین ۳ دسته‌ی اول صفحه‌ی خانه، ۲ جایگاه تبلیغ ۴تایی (برای آینده) */}
+                  {catIdx === 0 && <AdGrid slot={1} />}
+                  {catIdx === 1 && <AdGrid slot={2} />}
                 </div>
               )
             }
@@ -609,11 +605,12 @@ export default function Home() {
                               </div>
                               <div className="product-card-body">
                                 <div className="product-card-name">{p.name}</div>
-                                <div className="product-card-desc">
+                                <div className="product-card-price">
                                   {(p.price ?? 0) > 0
-                                    ? `${(p.price ?? 0).toLocaleString('fa-IR')} ریال`
-                                    : scLabel}
+                                    ? <>{(p.price ?? 0).toLocaleString('fa-IR')}<span className="price-unit"> ریال</span></>
+                                    : 'قیمت در حال دریافت'}
                                 </div>
+                                <div className="product-card-desc">{scLabel}</div>
                                 <div className="product-card-footer">
                                   <span className={`stock-badge ${badgeClass(st)}`}>
                                     {stockLabel(p.qty)}
@@ -664,6 +661,31 @@ export default function Home() {
       <footer>
         <p>Blinket — فروشگاه آنلاین · موجودی زنده از سبزافزار آریا</p>
       </footer>
+
+      {/* ══ TASK BAR پایین صفحه — خانه (راست) / سبد خرید (وسط) / پروفایل (چپ) ══ */}
+      <nav className="tab-bar">
+        <button
+          className={`tab-bar-btn${activeCat === 'all' ? ' active' : ''}`}
+          onClick={() => setActiveCat('all')}>
+          <span className="tab-bar-icon">🏠</span>
+          <span className="tab-bar-label">خانه</span>
+        </button>
+
+        <button className="tab-bar-btn" onClick={() => setCartOpen(true)}>
+          <span className="tab-bar-icon" style={{ position: 'relative' }}>
+            🛒
+            {cart.totalCount > 0 && (
+              <span className="tab-bar-badge">{cart.totalCount}</span>
+            )}
+          </span>
+          <span className="tab-bar-label">سبد خرید</span>
+        </button>
+
+        <button className="tab-bar-btn" onClick={() => setProfileOpen(true)}>
+          <span className="tab-bar-icon">👤</span>
+          <span className="tab-bar-label">پروفایل</span>
+        </button>
+      </nav>
     </>
   )
 }
