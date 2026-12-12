@@ -110,17 +110,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         })
         personId = customerRes.Id
       } catch (customerErr: any) {
-        // اگه ERP گفت مشتری وجود داره (status 404 یا پیام duplicate)،
-        // PersonId رو از پیام خطا یا body پاسخ می‌خوانیم
-        const body = customerErr?.body ?? customerErr?.data ?? {}
-        if (body?.Id) {
-          personId = body.Id
-        } else if (body?.id) {
-          personId = body.id
-        } else {
-          // هیچ راهی برای گرفتن PersonId نیست — خطا برگردان
-          throw new Error(`خطا در ثبت مشتری: ${customerErr.message ?? customerErr}`)
-        }
+        // ✅ تأیید شد (با /api/erp/debug-customer روی سرور واقعی): وقتی موبایل
+        // قبلاً در ERP ثبت شده، AddCustomer یک پیام عمومی ۴۰۴ («No HTTP
+        // resource was found…») برمی‌گرداند که هیچ شناسه‌ی مشتری‌ای داخلش
+        // نیست — پس نمی‌توانیم PersonId را از این خطا دربیاوریم.
+        //
+        // چون PersonId در AddHistFactor اختیاری است، به‌جای متوقف‌کردن کل
+        // سفارش، فقط لاگ می‌کنیم و بدون PersonId ادامه می‌دهیم — مشتری سفارشش
+        // را می‌تواند ثبت کند، فقط فاکتور به پروفایل مشتری در ERP لینک
+        // نمی‌شود. وقتی حژبر یک endpoint برای «پیدا کردن مشتری با شماره
+        // موبایل» بدهد، اینجا باید با همان PersonId واقعی را بگیریم.
+        console.warn(
+          'AddCustomer برای این موبایل ناموفق بود (احتمالاً قبلاً در ERP ثبت شده)؛ ' +
+          'فاکتور بدون PersonId ثبت می‌شود:',
+          customerErr?.message ?? customerErr
+        )
+        personId = undefined
       }
 
       // PersonId را در Supabase ذخیره کن تا دفعه‌ی بعد نیازی به AddCustomer نباشد
