@@ -201,6 +201,11 @@ export type ErpCustomerInput = {
   introducerMobileNo?: string
   isMale: boolean
   nationalCode?: string
+  // ⚠️ در نمونه‌ی تست حژبر یک پارامتر دیگر هم به اسم "activision" دیده شد
+  // (با مقدار null) — نام/معنای دقیقش هنوز نامشخص است. فعلاً اختیاری است و
+  // اگر مقداری ندهیم اصلاً در URL فرستاده نمی‌شود (دقیقاً مثل nationalCode).
+  // باید با حژبر تأیید شود این فیلد اصلاً لازم است یا نه، و چه مقداری باید بگیرد.
+  activision?: string
 }
 
 export type ErpFactorDetail = {
@@ -284,7 +289,27 @@ export async function addCustomer(customer: ErpCustomerInput): Promise<{ Id: num
     err.status = res.status
     throw err
   }
-  return res.json()
+
+  // ✅ تأیید شد با نمونه‌ی واقعی حژبر (Postman، Status 200): بدنه‌ی پاسخ یک
+  // عدد خام است (مثلاً فقط "1")، نه آبجکتی مثل { Id: ... }. res.json() روی
+  // یک عدد خام هم موفق می‌شود، ولی حاصلش همان عدد است، نه آبجکت — یعنی
+  // customerRes.Id همیشه undefined می‌شد، حتی وقتی ERP موفق جواب داده بود.
+  // اینجا هر دو حالت (عدد خام یا آبجکت/رشته) را می‌پذیریم تا اگر بعداً شکل
+  // پاسخ عوض شد هم کد نشکند.
+  const raw = await res.text()
+  let parsed: any
+  try { parsed = JSON.parse(raw) } catch { parsed = raw }
+
+  const idCandidate =
+    typeof parsed === 'number' ? parsed
+    : typeof parsed === 'string' ? Number(parsed)
+    : (parsed?.Id ?? parsed?.id ?? parsed?.PersonId ?? parsed?.personId)
+
+  const id = Number(idCandidate)
+  if (!id || Number.isNaN(id)) {
+    throw new Error(`ساختار پاسخ AddCustomer غیرمنتظره بود (نتوانستیم شناسه‌ی مشتری را بخوانیم): ${raw}`)
+  }
+  return { Id: id }
 }
 
 /** ثبت فاکتور فروش موقت */
