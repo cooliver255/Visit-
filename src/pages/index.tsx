@@ -354,10 +354,10 @@ export default function Home() {
                     background: activeCat===k ? 'var(--green-4)' : 'transparent',
                     color: activeCat===k ? 'var(--green-1)' : 'var(--text-2)',
                   }}>
-                  <span><CategoryIcon cat={k} size={18} /></span>
-                  <span style={{flex:1}}>{CATS[k].label}</span>
+                  <span style={{flexShrink:0}}><CategoryIcon cat={k} size={18} /></span>
+                  <span style={{flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{CATS[k].label}</span>
                   <span style={{
-                    fontSize:11,fontWeight:700,
+                    fontSize:11,fontWeight:700, flexShrink:0,
                     background: activeCat===k?'var(--green-3)':'var(--bg)',
                     color: activeCat===k?'#fff':'var(--text-4)',
                     padding:'2px 7px',borderRadius:'var(--r-pill)'
