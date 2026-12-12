@@ -144,7 +144,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // ── ساخت فاکتور ─────────────────────────────────────────────────────────
     const now = new Date()
     const factorDetails: ErpFactorDetail[] = items.map((it: any) => ({
-      GoodId: it.GoodId ?? 0,
+      // ⚠️ عمداً GoodId نمی‌فرستیم — نمونه‌ی موفق Postman حژبر برای
+      // AddHistFactor این فیلد را توی آیتم‌ها اصلاً ندارد؛ فرستادنش باعث
+      // خطای عمومی 400 (deserialize ناموفق سمت سرور) می‌شد.
       GoodCode: it.GoodCode,
       Quantity: it.Quantity,
       UnitPrice: it.UnitPrice,
@@ -177,7 +179,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       UserDiscount: 0,
       VAT: 0,
       Toll: 0,
-      DeliveryType: deliveryType === 1 ? 1 : 0,
+      // ⚠️ عمداً DeliveryType نمی‌فرستیم — نمونه‌ی موفق Postman حژبر این
+      // فیلد را اصلاً ندارد؛ فرستادنش باعث خطای عمومی 400 می‌شد. وقتی حژبر
+      // تأیید کرد نوع تحویل چطور باید فرستاده بشه (اگه اصلاً لازم باشه)،
+      // اینجا برمی‌گردونیمش.
       CreditCardAmount: 0,
       PayAmount: totalPrice,
       LocationId: locationId,
