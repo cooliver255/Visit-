@@ -21,7 +21,7 @@ import { erpConfigured } from '@/lib/erpClient'
 const CACHE_TTL_MS = 60_000
 
 type Product = {
-  id: string; name: string; cat: string; subcat: string; description: string
+  id: string; name: string; cat: string; catLabel?: string; subcat: string; description: string
   qty: number; price: number; discountPercent: number; unit: string; goodId: number
 }
 
@@ -92,10 +92,22 @@ async function buildProducts(branchCode: string): Promise<Product[]> {
 
   return goods.map((g: any) => {
     const meta = metaByBarcode.get(g.GoodCode)
+
+    // دسته‌بندی: اگر در سوپابیس برای این بارکد دستی تگ شده (cat/subcat فارسی با آیکون)،
+    // همان در اولویت است. در غیر این صورت از دسته‌بندی خودِ سبزافزار استفاده می‌شود
+    // (GoodGroupCode/GoodGroupName) تا دیگر هیچ کالایی زیر «uncategorized» گم نشود.
+    const erpGroupCode = g.GoodGroupCode != null ? String(g.GoodGroupCode).trim() : ''
+    const erpGroupName = typeof g.GoodGroupName === 'string' ? g.GoodGroupName.trim() : ''
+    const hasManualCat = Boolean(meta?.cat)
+    const cat = hasManualCat
+      ? meta!.cat
+      : (erpGroupCode ? `erp_${erpGroupCode}` : 'uncategorized')
+
     return {
       id: g.GoodCode,
       name: g.GoodName,
-      cat: meta?.cat ?? 'uncategorized',
+      cat,
+      catLabel: hasManualCat ? undefined : (erpGroupName || undefined),
       subcat: meta?.subcat ?? '',
       description: meta?.description ?? '',
       qty: g.Quantity ?? 0,
