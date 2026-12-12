@@ -156,7 +156,7 @@ export default function Home() {
 
   const addToCart = useCallback((p: Product) => {
     if (p.qty <= 0) return
-    cart.addItem({ id: p.id, name: p.name, price: p.price ?? 0 }, 1)
+    cart.addItem({ id: p.id, name: p.name, price: p.price ?? 0, goodId: p.goodId }, 1)
     showToast(`«${p.name}» به سبد اضافه شد`)
   }, [cart, showToast])
 
