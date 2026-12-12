@@ -275,6 +275,8 @@ img { max-width: 100%; display: block; }
   background: var(--surface); border: 1px solid var(--hairline);
   padding: 8px 15px; border-radius: var(--r-pill);
   transition: background .15s, color .15s, border-color .15s;
+  /* اسم‌های طولانی دسته (مثلاً دسته‌های خودِ سبزافزار) باعث نشوند نوار دسته‌ها از عرض صفحه بیرون بزند */
+  max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .nav-cat:hover { background: var(--hover); }
 .nav-cat.active { background: var(--green-1); border-color: var(--green-1); color: #fff; }
@@ -338,7 +340,12 @@ img { max-width: 100%; display: block; }
 .cat-item:hover { background: var(--hover); }
 .cat-item.active { background: var(--green-4); color: var(--green-1); font-weight: 700; }
 .cat-item-icon { font-size: 16px; flex-shrink: 0; width: 20px; text-align: center; }
-.cat-item-label { flex: 1; }
+/* min-width:0 لازم است تا flex بتواند این آیتم را واقعاً کوچک کند، وگرنه اسم طولانی
+   (مثلاً دسته‌های خودِ سبزافزار) باعث سرریز افقی ستون/پنل روی موبایل می‌شود */
+.cat-item-label {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .cat-item-count {
   font-size: 11px; font-weight: 700; color: var(--text-4);
   background: var(--bg); padding: 2px 8px; border-radius: var(--r-pill); flex-shrink: 0;
@@ -453,12 +460,18 @@ img { max-width: 100%; display: block; }
 .cat-row-pal-1 .cat-row-more:hover { background: var(--green-2); }
 
 .cat-row-header { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
-.cat-row-icon { font-size: 19px; }
-.cat-row-name { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+.cat-row-icon { font-size: 19px; flex-shrink: 0; }
+/* min-width:0 + ellipsis: اسم دسته‌ی طولانی (مخصوصاً دسته‌های خودِ سبزافزار) نباید
+   «مشاهده همه» را از پنل بیرون بیندازد و کل ردیف را روی موبایل به‌هم بریزد */
+.cat-row-name {
+  font-size: 16px; font-weight: 800; letter-spacing: -0.01em;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .cat-row-badge {
   font-size: 11px; font-weight: 700; color: var(--text-3);
   background: var(--surface); border: 1px solid var(--hairline);
   padding: 3px 10px; border-radius: var(--r-pill);
+  flex-shrink: 0;
 }
 .cat-row-more {
   margin-right: auto; margin-left: 0;
