@@ -41,8 +41,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   // ثبت در «باشگاه مشتریان» سبزافزار — تا وصل‌نشدن ERP این مرحله فقط لاگ می‌شود،
   // ولی مانع ورود کاربر به سایت نمی‌شود.
+  // ✅ شناسه‌ی برگشتی (Id) همین‌جا در erp_person_id ذخیره می‌شود تا هنگام
+  // اولین خرید (checkout.ts) دیگر نیازی به صدا زدن دوباره‌ی AddCustomer نباشد.
   try {
-    await addCustomer({ firstName, lastName, mobileNo: session.mobile, isMale: true })
+    const { Id } = await addCustomer({ firstName, lastName, mobileNo: session.mobile, isMale: true })
+    try {
+      await supabaseAdmin.from('customers').update({ erp_person_id: Id }).eq('mobile', session.mobile)
+    } catch (e2) {
+      // ستون erp_person_id شاید هنوز اضافه نشده — اشکالی ندارد، checkout.ts
+      // خودش دوباره تلاش می‌کند
+      console.error('ذخیره‌ی erp_person_id در Supabase ناموفق بود:', e2)
+    }
   } catch (e) {
     console.error('خطا در ثبت مشتری در ERP (باشگاه مشتریان):', e)
   }
