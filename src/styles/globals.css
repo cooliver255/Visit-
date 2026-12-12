@@ -275,14 +275,16 @@ img { max-width: 100%; display: block; }
 }
 .header-nav-inner::-webkit-scrollbar { display: none; }
 .nav-cat {
-  flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--text-2);
+  /* عرض هر تب دقیقاً به اندازه‌ی متن خودش است (بدون بریدن با سه‌نقطه)؛ flex-shrink:0
+     یعنی هیچ‌وقت توسط بقیه‌ی تب‌ها فشرده نمی‌شود، و white-space:nowrap یعنی هیچ‌وقت
+     به چند خط نمی‌شکند. ریل بیرونی (.header-nav-inner) خودش overflow-x:auto دارد،
+     پس هر چقدر هم مجموع عرض تب‌ها زیاد شود، فقط همان ریل افقی اسکرول می‌خورد و
+     هیچ اثری روی عرض بقیه‌ی صفحه نمی‌گذارد. */
+  flex-shrink: 0; white-space: nowrap;
+  font-size: 13px; font-weight: 600; color: var(--text-2);
   background: var(--surface); border: 1px solid var(--hairline);
   padding: 8px 15px; border-radius: var(--r-pill);
   transition: background .15s, color .15s, border-color .15s;
-  /* هر چیپ یک عرض ثابت و معقول دارد (نه نسبت به عرض صفحه) و اسم طولانی‌تر از آن
-     با سه‌نقطه بریده می‌شود — این‌طوری یک تب تک، تمام ردیف را اشغال نمی‌کند و
-     ریل دسته‌ها همیشه شکل یک‌دست و جمع‌وجورِ چند چیپ کنار هم را حفظ می‌کند */
-  max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .nav-cat:hover { background: var(--hover); }
 .nav-cat.active { background: var(--green-1); border-color: var(--green-1); color: #fff; }
