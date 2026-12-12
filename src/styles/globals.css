@@ -268,6 +268,10 @@ img { max-width: 100%; display: block; }
 .header-nav-inner {
   display: flex; gap: 6px; overflow-x: auto;
   padding: 0 24px 12px; scrollbar-width: none;
+  /* ریل افقیِ تب‌ها از بقیه‌ی صفحه جدا و محدود بماند؛ لبه‌ها محو می‌شوند تا
+     معلوم باشد این یک نوار اسکرول‌شونده‌ی مستقل است، نه بخشی که دارد سرریز می‌کند */
+  mask-image: linear-gradient(to left, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
 }
 .header-nav-inner::-webkit-scrollbar { display: none; }
 .nav-cat {
@@ -275,8 +279,10 @@ img { max-width: 100%; display: block; }
   background: var(--surface); border: 1px solid var(--hairline);
   padding: 8px 15px; border-radius: var(--r-pill);
   transition: background .15s, color .15s, border-color .15s;
-  /* اسم‌های طولانی دسته (مثلاً دسته‌های خودِ سبزافزار) باعث نشوند نوار دسته‌ها از عرض صفحه بیرون بزند */
-  max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* هر چیپ یک عرض ثابت و معقول دارد (نه نسبت به عرض صفحه) و اسم طولانی‌تر از آن
+     با سه‌نقطه بریده می‌شود — این‌طوری یک تب تک، تمام ردیف را اشغال نمی‌کند و
+     ریل دسته‌ها همیشه شکل یک‌دست و جمع‌وجورِ چند چیپ کنار هم را حفظ می‌کند */
+  max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .nav-cat:hover { background: var(--hover); }
 .nav-cat.active { background: var(--green-1); border-color: var(--green-1); color: #fff; }
