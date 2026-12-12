@@ -37,8 +37,12 @@ export default function Checkout() {
 
     try {
       // آیتم‌های سبد را به فرمت ERP تبدیل کن
+      // ✅ رفع باگ ۴۰۰ «The request is invalid»: قبلاً همیشه GoodId=0 فرستاده
+      // می‌شد (هیچ کالایی واقعاً GoodId=0 ندارد)، در حالی که ERP برای ثبت
+      // فاکتور به شناسه‌ی عددی واقعی کالا نیاز دارد. الان همان goodId واقعی
+      // که از لیست محصولات ERP آمده فرستاده می‌شود.
       const items = cart.items.map(it => ({
-        GoodId: 0,
+        GoodId: it.goodId ?? 0,
         GoodCode: it.id,        // id همان barcode / GoodCode است
         Quantity: it.qty,
         UnitPrice: it.price,
