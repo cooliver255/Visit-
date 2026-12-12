@@ -324,7 +324,12 @@ async function throwErpError(res: Response, label: string): Promise<never> {
   let body: any = {}
   try { body = await res.json() } catch { try { body = await res.text() } catch { /* ignore */ } }
   console.error(`${label} error body:`, JSON.stringify(body))
-  const detail = typeof body === 'string' ? body : (body?.Message ?? body?.message ?? JSON.stringify(body))
+  let detail = typeof body === 'string' ? body : (body?.Message ?? body?.message ?? JSON.stringify(body))
+  // ASP.NET Web API معمولاً جزئیات فیلدِ رد‌شده را در ModelState می‌گذارد —
+  // اینجا آن را هم به پیام خطا اضافه می‌کنیم تا توی UI هم دیده شود، نه فقط لاگ.
+  if (body?.ModelState) {
+    detail += ' — ' + JSON.stringify(body.ModelState)
+  }
   const err: any = new Error(`${label} (${res.status})${detail ? `: ${detail}` : ''}`)
   err.body = body
   err.status = res.status
