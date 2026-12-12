@@ -5,6 +5,10 @@ export type CartItem = {
   name: string
   price: number
   qty: number
+  // ✅ شناسه‌ی عددی GoodId در ERP — برای ساخت فاکتور (AddHistFactor) لازم است؛
+  // قبلاً اینجا نبود و checkout.tsx همیشه GoodId=0 می‌فرستاد که باعث خطای
+  // «۴۰۰ The request is invalid» در ثبت فاکتور نهایی می‌شد.
+  goodId?: number
 }
 
 type CartContextValue = {
