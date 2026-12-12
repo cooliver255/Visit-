@@ -209,7 +209,11 @@ export type ErpCustomerInput = {
 }
 
 export type ErpFactorDetail = {
-  GoodId: number
+  // ⚠️ GoodId عمداً اختیاری/حذف‌شده از درخواست واقعی به ERP است: نمونه‌ی
+  // موفق Postman حژبر برای AddHistFactor اصلاً فیلد GoodId را توی آیتم‌ها
+  // نمی‌فرستد (فقط GoodCode). نگه‌داشتنش توی تایپ باعث شکستن جاهای دیگر
+  // کد نمی‌شود، ولی موقع ساخت payload واقعی نباید ست شود.
+  GoodId?: number
   GoodCode: string
   Quantity: number
   UnitPrice: number
@@ -228,12 +232,16 @@ export type ErpFactorInput = {
   TotalPrice: number
   DiscountAmount?: number
   UserDiscount?: number
-  DeliveryType: 0 | 1 // 0 = تحویل حضوری، 1 = ارسالی
   VAT?: number
   Toll?: number
   CreditCardAmount?: number
   PayAmount?: number
   IssueDateTime: string
+  // ⚠️ DeliveryType عمداً اختیاری شده: نمونه‌ی موفق Postman حژبر برای
+  // AddHistFactor اصلاً این فیلد را ندارد. فرستادنش (حتی 0 یا 1) باعث شد
+  // سرور موقع deserialize کل بدنه خطای عمومی 400 بدهد. تا وقتی حژبر تأیید
+  // نکرده این فیلد اصلاً وجود داره یا اسمش چیز دیگه‌ایه، نباید فرستاده بشه.
+  DeliveryType?: 0 | 1
   // ✅ تأیید شد با نمونه‌ی واقعی موفق: نام فیلد "histFactorDocDetails" است،
   // نه "factorTransDetails" (که قبلاً حدس زده بودیم و باعث خطا می‌شد).
   histFactorDocDetails: ErpFactorDetail[]
