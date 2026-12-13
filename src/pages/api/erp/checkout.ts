@@ -188,7 +188,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const histFactorPayload = {
       DocNo: docNo,
-      PersonId: personId,
+      // 🧪 تست موقت (۱۴۰۴/۰۹/۲۲): قبلاً وقتی personId پیدا نمی‌شد (مشتری
+      // قبلاً در ERP ثبت شده و AddCustomer 404 می‌داد)، کلید PersonId اصلاً
+      // توی JSON فرستاده نمی‌شد (چون JSON.stringify مقدار undefined را حذف
+      // می‌کند). این دقیقاً همون حالتیه که توی تمام تست‌های قبلی رخ داده —
+      // یعنی فرض «PersonId اختیاریه» هیچ‌وقت واقعاً امتحان نشده بود. حالا
+      // به‌جای حذف کامل کلید، 0 می‌فرستیم تا ببینیم سرور به عدم‌حضور کلید
+      // حساسه یا نه. اگه نتیجه عوض شد، یعنی باید روش درست PersonId پیدا
+      // کردن مشتری‌های تکراری رو از حژبر بگیریم.
+      PersonId: personId ?? 0,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
       IssueDateTime: now.toISOString(),
