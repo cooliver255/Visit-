@@ -186,7 +186,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    const factorRes = await addHistFactor({
+    const histFactorPayload = {
       DocNo: docNo,
       PersonId: personId,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
@@ -208,7 +208,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       PayAmount: totalPrice,
       LocationId: locationId,
       histFactorDocDetails: factorDetails,
-    })
+    }
+
+    // 🧪 لاگ موقت (۱۴۰۴/۰۹/۲۲): چون پنج فرضیه‌ی قبلی (و فیلدهای اختیاری) رد
+    // شدند و محیط (پالیسی/localhost-production) هم مشکلی ندارد، قدم بعدی
+    // اینه که عین همین JSON دقیقی که الان فرستاده می‌شه رو از Vercel Logs
+    // کپی کنیم و بدیم دست حژبر تا خودش مستقیم توی Postman روی production
+    // پیستش کنه و تست کنه — تا کاملاً مطمئن بشیم مشکل از payload ماست یا
+    // چیز دیگه (Authorization، Content-Type، یا خودِ سرور).
+    console.error('AddHistFactor outgoing payload:', JSON.stringify(histFactorPayload))
+
+    const factorRes = await addHistFactor(histFactorPayload)
 
     // از این‌جا به بعد فاکتور قطعاً با موفقیت در ERP ثبت شده — سفارش را
     // دیگر Fail نمی‌کنیم، فقط خطاهای احتمالی سیستم معرف را لاگ می‌کنیم.
