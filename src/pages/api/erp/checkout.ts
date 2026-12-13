@@ -168,8 +168,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(500).json({ error: 'ERP_LOCATION_ID (شناسه‌ی محل) تنظیم نشده.' })
     }
 
+    // ⚠️ DocNo باید یک رشته‌ی کاملاً عددی باشد، نه چیزی مثل "WEB-<timestamp>".
+    // نمونه‌ی موفق Postman حژبر مقدار "25" را فرستاده بود (فقط رقم). اگر فیلد
+    // DocNo سمت سرور از نوع عددی (int/long) باشد، رشته‌ای که حرف دارد
+    // ("WEB-...") اصلاً قابل تبدیل نیست و همین باعث خطای عمومی حین
+    // deserialize می‌شود (قبل از رسیدن به دیتابیس — دقیقاً همان چیزی که
+    // حژبر گفت). همچنین از timestamp کامل میلی‌ثانیه (۱۳ رقمی) استفاده
+    // نمی‌کنیم چون از سقف int32 (حدود ۲٫۱ میلیارد) رد می‌شود؛ ثانیه‌های
+    // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
+    const docNo = String(Math.floor(now.getTime() / 1000))
+
     const factorRes = await addHistFactor({
-      DocNo: `WEB-${now.getTime()}`,
+      DocNo: docNo,
       PersonId: personId,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
