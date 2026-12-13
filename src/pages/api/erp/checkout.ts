@@ -151,6 +151,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       Quantity: it.Quantity,
       UnitPrice: it.UnitPrice,
       DiscountPercent: discountPercent || (it.DiscountPercent ?? 0),
+      // 🧪 تست موقت (۱۴۰۴/۰۹/۲۲): حژبر تأیید کرد نه پالیسی‌ای در کاره و نه
+      // تفاوتی بین localhost و production — پس این فیلدها دقیقاً مثل نمونه‌ی
+      // موفق Postman‌اش اضافه شدند تا ببینیم «اختیاری» بودنشون توی تایپ‌اسکریپت
+      // واقعاً سمت سرور هم اختیاریه یا نه. اگه این تست جواب نداد، این سه خط
+      // (VATPercent/TollPercent/Comment) رو بردار.
+      VATPercent: 0,
+      TollPercent: 0,
+      Comment: 'Comment',
     }))
 
     // جمع کل پیش از تخفیف (برای محاسبه‌ی مبلغ تخفیف و پورسانت لازم است)
@@ -184,6 +192,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
       IssueDateTime: now.toISOString(),
+      // 🧪 تست موقت (۱۴۰۴/۰۹/۲۲): همون دلیل بالا — سطح بالا هم Comment رو
+      // دقیقاً مثل نمونه‌ی موفق حژبر اضافه کردیم.
+      Comment: 'Comment',
       TotalPrice: totalPrice,
       DiscountAmount: discountAmount,
       UserDiscount: 0,
