@@ -48,19 +48,27 @@ export default function Home() {
       .catch(() => {})
   }, [])
 
-  // ── بنر بالای صفحه: اسکرول افقی خودکار بین اسلایدها هر ۲ ثانیه ──
+  // ── بنر بالای صفحه: اسکرول افقی خودکار بین اسلایدها هر ۶ ثانیه ──
+  // توجه: چون صفحه RTL است، محاسبه‌ی دستی scrollLeft (i * clientWidth) درست کار
+  // نمی‌کند و همین باعث می‌شد اسلاید اول هیچ‌وقت عوض نشود؛ به‌جایش هر اسلاید را
+  // با scrollIntoView به نمایش می‌آوریم که مستقل از جهت صفحه درست کار می‌کند.
   const HERO_SLIDES = ['/hero-banner-1.webp', '/hero-banner-2.webp']
-  const heroRef = useRef<HTMLDivElement>(null)
+  const [heroIndex, setHeroIndex] = useState(0)
+  const heroSlideRefs = useRef<(HTMLDivElement | null)[]>([])
+
   useEffect(() => {
-    const el = heroRef.current
-    if (!el || HERO_SLIDES.length < 2) return
-    let i = 0
+    if (HERO_SLIDES.length < 2) return
     const timer = setInterval(() => {
-      i = (i + 1) % HERO_SLIDES.length
-      el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
-    }, 2000)
+      setHeroIndex(prev => (prev + 1) % HERO_SLIDES.length)
+    }, 6000)
     return () => clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    heroSlideRefs.current[heroIndex]?.scrollIntoView({
+      behavior: 'smooth', inline: 'start', block: 'nearest',
+    })
+  }, [heroIndex])
 
   const toastTimer   = useRef<ReturnType<typeof setTimeout>>()
   const searchRef    = useRef<HTMLInputElement>(null)
@@ -488,13 +496,32 @@ export default function Home() {
         {/* MAIN */}
         <main className="main">
           {activeCat === 'all' && (
-            // بنر بالای صفحه: ریل افقیِ اسکرول‌شونده؛ هر ۲ ثانیه خودکار به اسلاید بعدی می‌رود.
-            <div className="hero-carousel" ref={heroRef}>
-              {HERO_SLIDES.map((src, i) => (
-                <div className="hero-slide" key={src}>
-                  <img src={src} alt={i === 0 ? 'بخر و ببر — Blinket' : 'Blinket'} />
+            // بنر بالای صفحه: ریل افقیِ اسکرول‌شونده؛ هر ۶ ثانیه خودکار به اسلاید بعدی می‌رود.
+            <div className="hero-carousel-wrap">
+              <div className="hero-carousel">
+                {HERO_SLIDES.map((src, i) => (
+                  <div
+                    className="hero-slide"
+                    key={src}
+                    ref={el => { heroSlideRefs.current[i] = el }}
+                  >
+                    <img src={src} alt={i === 0 ? 'بخر و ببر — Blinket' : 'Blinket'} />
+                  </div>
+                ))}
+              </div>
+              {HERO_SLIDES.length > 1 && (
+                <div className="hero-dots">
+                  {HERO_SLIDES.map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`hero-dot${i === heroIndex ? ' active' : ''}`}
+                      aria-label={`اسلاید ${i + 1}`}
+                      onClick={() => setHeroIndex(i)}
+                    />
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
           )}
 
