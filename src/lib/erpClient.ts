@@ -361,7 +361,30 @@ export async function addHistFactor(
 ): Promise<{ Id: number }> {
   const res = await erpFetch(`/api/linkJSONEShopAddHistFactor`, { method: 'POST', body: JSON.stringify(factor) })
   if (!res.ok) return throwErpError(res, 'خطا در ثبت فاکتور نهایی')
-  return res.json()
+
+  // ✅ (۱۴۰۴/۰۹/۲۲) همون باگ AddCustomer اینجا هم بود: res.json() مستقیم روی
+  // بدنه‌ای که ممکنه فقط یه عدد خام باشه (نه آبجکت {Id: ...})، باعث می‌شد
+  // factorRes.Id همیشه undefined بشه و «شماره فاکتور» توی صفحه‌ی موفقیت خالی
+  // بمونه، با اینکه خودِ ثبت فاکتور کاملاً موفق بوده. همون روش robust رو
+  // اینجا هم به‌کار می‌بریم.
+  const raw = await res.text()
+  console.error('AddHistFactor success raw body:', raw)
+  let parsed: any
+  try { parsed = JSON.parse(raw) } catch { parsed = raw }
+
+  const idCandidate =
+    typeof parsed === 'number' ? parsed
+    : typeof parsed === 'string' ? Number(parsed)
+    : (parsed?.Id ?? parsed?.id ?? parsed?.DocId ?? parsed?.docId ?? parsed?.FactorId ?? parsed?.factorId)
+
+  const id = Number(idCandidate)
+  if (!id || Number.isNaN(id)) {
+    // فاکتور واقعاً ثبت شده (res.ok بود)، فقط نتونستیم شناسه‌ش رو پارس کنیم —
+    // سفارش را Fail نمی‌کنیم، فقط شناسه را خالی برمی‌گردانیم و خام پاسخ را لاگ می‌کنیم.
+    console.error('ساختار پاسخ AddHistFactor غیرمنتظره بود (نتوانستیم شناسه‌ی فاکتور را بخوانیم):', raw)
+    return { Id: 0 }
+  }
+  return { Id: id }
 }
 
 /** آیا تنظیمات لازم برای اتصال واقعی موجود است؟ (برای فال‌بک امن در Dev) */
