@@ -3,6 +3,7 @@ import Head from 'next/head'
 import { CATS as BASE_CATS, type Product } from '@/lib/supabase'
 import { useCart } from '@/lib/cart'
 import { CategoryIcon } from '@/lib/categoryIcons'
+import { NavIcon } from '@/lib/navIcons'
 
 function stockStatus(qty: number) { return qty === 0 ? 'out' : qty <= 3 ? 'low' : 'in' }
 function stockLabel(qty: number)  { return qty === 0 ? 'ناموجود' : qty <= 3 ? 'رو به اتمام' : 'موجود' }
@@ -758,13 +759,13 @@ export default function Home() {
         <button
           className={`tab-bar-btn${activeCat === 'all' ? ' active' : ''}`}
           onClick={() => setActiveCat('all')}>
-          <span className="tab-bar-icon">🏠</span>
+          <span className="tab-bar-icon"><NavIcon name="home" /></span>
           <span className="tab-bar-label">خانه</span>
         </button>
 
         <button className="tab-bar-btn" onClick={() => setCartOpen(true)}>
           <span className="tab-bar-icon" style={{ position: 'relative' }}>
-            🛒
+            <NavIcon name="cart" />
             {cart.totalCount > 0 && (
               <span className="tab-bar-badge">{cart.totalCount}</span>
             )}
@@ -773,7 +774,7 @@ export default function Home() {
         </button>
 
         <button className="tab-bar-btn" onClick={() => setProfileOpen(true)}>
-          <span className="tab-bar-icon">👤</span>
+          <span className="tab-bar-icon"><NavIcon name="profile" /></span>
           <span className="tab-bar-label">پروفایل</span>
         </button>
       </nav>
