@@ -169,8 +169,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     )
     const discountAmount = rawTotal - totalPrice
 
-    // ⚠️ هنوز تأیید نشده LocationId واقعیِ فروشگاه چیست (در نمونه‌ی تست "151" بود) —
-    // این متغیر محیطی را باید به Vercel اضافه کنید (با مقداری که حژبر تأیید می‌کند).
+    // ✅ (۱۴۰۴/۰۹/۲۲) حژبر رسماً تأیید کرد LocationId صحیح همین فروشگاه "7" است
+    // (نه "151" که قبلاً اشتباهی گذاشته بودیم). این مقدار محیطی را در Vercel
+    // (Settings → Environment Variables) باید به "7" تغییر بدی.
     const locationId = process.env.ERP_LOCATION_ID
     if (!locationId) {
       return res.status(500).json({ error: 'ERP_LOCATION_ID (شناسه‌ی محل) تنظیم نشده.' })
@@ -186,17 +187,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    // ✅ تست قبلی (DocNo واقعی + PersonId=254432 + LocationId="7") هم موفق
-    // شد و شماره فاکتور واقعی (102189255) هم درست نمایش داده شد! یعنی DocNo
-    // پویا مشکلی نداشت. حالا فقط دو مظنون می‌مونه: LocationId و PersonId.
-    // 🧪 تست موقت بعدی (۱۴۰۴/۰۹/۲۲): LocationId="7" رو (که می‌دونیم درسته)
-    // نگه می‌داریم، ولی PersonId رو به حالت واقعیِ مشتری تکراری (0) برمی‌گردونیم
-    // تا ببینیم فقط LocationId مقصر بوده یا PersonId هم واقعاً لازمه.
-    // ⚠️ LocationId هنوز هاردکدِ "7" است — بعد از این تست باید از حژبر بپرسیم
-    // آیا "7" مقدار همیشگی و درستِ همین فروشگاهه یا باید env را عوض کنیم.
+    // ✅ نتیجه‌ی قطعی تست‌ها: هم LocationId باید معتبر باشه (الان "7"، از ENV)
+    // و هم PersonId باید همیشه یه عدد واقعی باشه، نه 0/خالی.
+    // 🧪 فال‌بک موقت (۱۴۰۴/۰۹/۲۲): برای مشتری‌هایی که قبلاً مستقیم در ERP ثبت
+    // شده بودن (AddCustomer برامون 404 می‌ده و erp_person_id در Supabase
+    // نداریم — مثل همین شماره‌ی تستی ۰۹۹۲۱۰۴۹۸۴۹)، فعلاً تا وقتی حژبر
+    // endpoint جستجوی مشتری با موبایل رو نده، از همون PersonId تستیِ
+    // 254432 به‌عنوان فال‌بک استفاده می‌کنیم تا بشه ادامه‌ی تست را انجام داد.
+    // ⚠️⚠️ این فقط برای تسته، نباید برای production/مشتری‌های واقعی دیگه
+    // بمونه — چون فاکتور این مشتری‌ها در ERP به نام PersonId اشتباه (254432)
+    // ثبت می‌شه، نه خودشون.
+    const FALLBACK_TEST_PERSON_ID = 254432
     const histFactorPayload = {
       DocNo: docNo,
-      PersonId: personId ?? 0,
+      PersonId: personId ?? FALLBACK_TEST_PERSON_ID,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
       IssueDateTime: now.toISOString(),
@@ -214,7 +218,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // اینجا برمی‌گردونیمش.
       CreditCardAmount: 0,
       PayAmount: totalPrice,
-      LocationId: '7',
+      LocationId: locationId,
       histFactorDocDetails: factorDetails,
     }
 
