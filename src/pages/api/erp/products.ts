@@ -3,6 +3,20 @@ import { createClient } from '@supabase/supabase-js'
 import { erpConfigured } from '@/lib/erpClient'
 
 /**
+ * بعضی از دسته‌بندی‌های خودِ سبزافزار (GoodGroupName) اسمشان طولانی است، مثلاً
+ * «شانل (ادوکلن، اسپری، رژ لب)» — یعنی خودِ اسم دسته + پرانتزی از نمونه
+ * محصولات آن دسته. چون همین پرانتز باعث می‌شود اسم دسته در سایدبار/فیلترها
+ * خیلی طولانی و شلوغ شود، پرانتز و هر چیزی داخلش را از اسم دسته حذف می‌کنیم
+ * و فقط «شانل» باقی می‌ماند.
+ */
+function stripParenthetical(name: string): string {
+  return name
+    .replace(/[\(（][^)）]*[\)）]/g, '') // حذف (...) و （...） به همراه محتوایشان
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+/**
  * GET /api/erp/products
  * موجودی/قیمت زنده از سبزافزار + دسته‌بندی از Supabase
  *
@@ -83,7 +97,9 @@ async function fetchGoods(branchCode: string): Promise<any[]> {
 async function buildProducts(branchCode: string): Promise<Product[]> {
   const [goods, metaRes] = await Promise.all([
     fetchGoods(branchCode),
-    getServiceClient().from('products').select('barcode,cat,subcat,description'),
+    // دیگر دسته‌بندی دستی از سوپابیس خوانده نمی‌شود — فقط description همان
+    // توضیحات دستی محصول (که ربطی به دسته‌بندی ندارد) از اینجا می‌آید.
+    getServiceClient().from('products').select('barcode,description'),
   ])
 
   const metaByBarcode = new Map(
@@ -93,22 +109,18 @@ async function buildProducts(branchCode: string): Promise<Product[]> {
   return goods.map((g: any) => {
     const meta = metaByBarcode.get(g.GoodCode)
 
-    // دسته‌بندی: اگر در سوپابیس برای این بارکد دستی تگ شده (cat/subcat فارسی با آیکون)،
-    // همان در اولویت است. در غیر این صورت از دسته‌بندی خودِ سبزافزار استفاده می‌شود
-    // (GoodGroupCode/GoodGroupName) تا دیگر هیچ کالایی زیر «uncategorized» گم نشود.
+    // دسته‌بندی همیشه از خودِ سبزافزار می‌آید (GoodGroupCode/GoodGroupName)؛
+    // دیگر هیچ override دستی‌ای از سوپابیس برای دسته/زیردسته اعمال نمی‌شود.
     const erpGroupCode = g.GoodGroupCode != null ? String(g.GoodGroupCode).trim() : ''
     const erpGroupName = typeof g.GoodGroupName === 'string' ? g.GoodGroupName.trim() : ''
-    const hasManualCat = Boolean(meta?.cat)
-    const cat = hasManualCat
-      ? meta!.cat
-      : (erpGroupCode ? `erp_${erpGroupCode}` : 'uncategorized')
+    const cat = erpGroupCode ? `erp_${erpGroupCode}` : 'uncategorized'
 
     return {
       id: g.GoodCode,
       name: g.GoodName,
       cat,
-      catLabel: hasManualCat ? undefined : (erpGroupName || undefined),
-      subcat: meta?.subcat ?? '',
+      catLabel: stripParenthetical(erpGroupName) || undefined,
+      subcat: '',
       description: meta?.description ?? '',
       qty: g.Quantity ?? 0,
       price: g.SellPrice ?? 0,
