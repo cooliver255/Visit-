@@ -54,21 +54,46 @@ export default function Home() {
   // با scrollIntoView به نمایش می‌آوریم که مستقل از جهت صفحه درست کار می‌کند.
   const HERO_SLIDES = ['/hero-banner-1.webp', '/hero-banner-2.webp']
   const [heroIndex, setHeroIndex] = useState(0)
+  const heroCarouselRef = useRef<HTMLDivElement>(null)
   const heroSlideRefs = useRef<(HTMLDivElement | null)[]>([])
 
+  // تایمر هر بار که heroIndex عوض شود (چه خودکار، چه با کلیک روی دات، چه با
+  // اسکرول دستی کاربر) از نو شروع می‌شود؛ یعنی همیشه ۵ ثانیه بعد از «آخرین»
+  // تغییر، به اسلاید بعدی می‌رود.
   useEffect(() => {
     if (HERO_SLIDES.length < 2) return
-    const timer = setInterval(() => {
+    const timer = setTimeout(() => {
       setHeroIndex(prev => (prev + 1) % HERO_SLIDES.length)
-    }, 6000)
-    return () => clearInterval(timer)
-  }, [])
+    }, 5000)
+    return () => clearTimeout(timer)
+  }, [heroIndex])
 
   useEffect(() => {
     heroSlideRefs.current[heroIndex]?.scrollIntoView({
       behavior: 'smooth', inline: 'start', block: 'nearest',
     })
   }, [heroIndex])
+
+  // اگر کاربر خودش دستی اسلایدها را اسکرول/سوایپ کند، دات فعال را هم‌زمان با
+  // همان اسلاید که واقعاً دیده می‌شود به‌روز می‌کنیم (با IntersectionObserver
+  // که مستقل از جهت RTL/LTR درست کار می‌کند).
+  useEffect(() => {
+    const root = heroCarouselRef.current
+    if (!root || HERO_SLIDES.length < 2) return
+    const observer = new IntersectionObserver(
+      entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+            const idx = heroSlideRefs.current.findIndex(el => el === entry.target)
+            if (idx !== -1) setHeroIndex(idx)
+          }
+        })
+      },
+      { root, threshold: [0.6] }
+    )
+    heroSlideRefs.current.forEach(el => { if (el) observer.observe(el) })
+    return () => observer.disconnect()
+  }, [])
 
   const toastTimer   = useRef<ReturnType<typeof setTimeout>>()
   const searchRef    = useRef<HTMLInputElement>(null)
@@ -498,7 +523,7 @@ export default function Home() {
           {activeCat === 'all' && (
             // بنر بالای صفحه: ریل افقیِ اسکرول‌شونده؛ هر ۶ ثانیه خودکار به اسلاید بعدی می‌رود.
             <div className="hero-carousel-wrap">
-              <div className="hero-carousel">
+              <div className="hero-carousel" ref={heroCarouselRef}>
                 {HERO_SLIDES.map((src, i) => (
                   <div
                     className="hero-slide"
