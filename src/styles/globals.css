@@ -540,7 +540,7 @@ img { max-width: 100%; display: block; }
   transition: color .15s;
 }
 .tab-bar-btn.active { color: var(--green-1); }
-.tab-bar-icon { font-size: 21px; line-height: 1; }
+.tab-bar-icon { display: flex; align-items: center; justify-content: center; line-height: 1; }
 .tab-bar-label { font-size: 11px; font-weight: 600; }
 .tab-bar-badge {
   position: absolute; top: -6px; left: -10px; background: var(--danger); color: #fff;
