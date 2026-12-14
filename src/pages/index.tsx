@@ -48,6 +48,20 @@ export default function Home() {
       .catch(() => {})
   }, [])
 
+  // ── بنر بالای صفحه: اسکرول افقی خودکار بین اسلایدها هر ۲ ثانیه ──
+  const HERO_SLIDES = ['/hero-banner-1.webp', '/hero-banner-2.webp']
+  const heroRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = heroRef.current
+    if (!el || HERO_SLIDES.length < 2) return
+    let i = 0
+    const timer = setInterval(() => {
+      i = (i + 1) % HERO_SLIDES.length
+      el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [])
+
   const toastTimer   = useRef<ReturnType<typeof setTimeout>>()
   const searchRef    = useRef<HTMLInputElement>(null)
   const sentinelRef  = useRef<HTMLDivElement>(null)   // آخر صفحه — trigger lazy load
@@ -474,12 +488,13 @@ export default function Home() {
         {/* MAIN */}
         <main className="main">
           {activeCat === 'all' && (
-            // بنر بالای صفحه: ریل افقیِ اسکرول‌شونده (آماده برای چند تبلیغ در آینده)
-            // فعلاً فقط همین یک اسلاید ثابت نمایش داده می‌شود.
-            <div className="hero-carousel">
-              <div className="hero-slide">
-                <img src="/hero-banner-1.webp" alt="بخر و ببر — Blinket" />
-              </div>
+            // بنر بالای صفحه: ریل افقیِ اسکرول‌شونده؛ هر ۲ ثانیه خودکار به اسلاید بعدی می‌رود.
+            <div className="hero-carousel" ref={heroRef}>
+              {HERO_SLIDES.map((src, i) => (
+                <div className="hero-slide" key={src}>
+                  <img src={src} alt={i === 0 ? 'بخر و ببر — Blinket' : 'Blinket'} />
+                </div>
+              ))}
             </div>
           )}
 
