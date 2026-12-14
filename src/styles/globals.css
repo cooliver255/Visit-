@@ -300,9 +300,10 @@ img { max-width: 100%; display: block; }
 /* ── بنر بالای صفحه ─────────────────────────────────────────
    ریل افقیِ اسکرول‌شونده (مثل بنرهای تبلیغاتی دیجی‌کالا)؛ فعلاً فقط
    یک اسلاید ثابت دارد، ولی ساختار آماده‌ی افزودن چند اسلاید است. */
+.hero-carousel-wrap { position: relative; margin-bottom: 26px; }
 .hero-carousel {
   display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
-  border-radius: var(--r-panel); margin-bottom: 26px; scrollbar-width: none;
+  border-radius: var(--r-panel); scrollbar-width: none;
 }
 .hero-carousel::-webkit-scrollbar { display: none; }
 .hero-slide { flex: 0 0 100%; scroll-snap-align: start; }
@@ -313,6 +314,17 @@ img { max-width: 100%; display: block; }
   width: 100%; height: auto; display: block;
   border-radius: var(--r-panel);
 }
+/* شمارنده‌ی نقطه‌ای اسلایدها */
+.hero-dots {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 7px; padding: 5px 9px; border-radius: 999px;
+  background: rgba(0,0,0,.35); backdrop-filter: blur(2px);
+}
+.hero-dot {
+  width: 7px; height: 7px; border-radius: 50%; border: none; padding: 0;
+  background: rgba(255,255,255,.5); cursor: pointer; transition: background .2s, transform .2s;
+}
+.hero-dot.active { background: #fff; transform: scale(1.25); }
 
 /* ── Page layout ──────────────────────────────────────────── */
 .page {
