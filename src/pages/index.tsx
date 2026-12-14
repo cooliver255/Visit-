@@ -48,14 +48,26 @@ export default function Home() {
       .catch(() => {})
   }, [])
 
-  // ── بنر بالای صفحه: اسکرول افقی خودکار بین اسلایدها هر ۶ ثانیه ──
-  // توجه: چون صفحه RTL است، محاسبه‌ی دستی scrollLeft (i * clientWidth) درست کار
-  // نمی‌کند و همین باعث می‌شد اسلاید اول هیچ‌وقت عوض نشود؛ به‌جایش هر اسلاید را
-  // با scrollIntoView به نمایش می‌آوریم که مستقل از جهت صفحه درست کار می‌کند.
+  // ── بنر بالای صفحه: اسکرول افقی خودکار بین اسلایدها هر ۵ ثانیه ──
+  // توجه ۱: چون صفحه RTL است، محاسبه‌ی دستی scrollLeft (i * clientWidth) درست
+  // کار نمی‌کند.
+  // توجه ۲: scrollIntoView نباید استفاده شود، چون وقتی کاربر پایین صفحه را
+  // دیده (و بنر بالای صفحه خارج از دیدش رفته)، اسکرول عمودیِ کل صفحه را هم به
+  // زور به بالا برمی‌گرداند تا بنر دوباره دیده شود. به‌جایش فقط scrollLeft
+  // خودِ همین ریل افقی را، بر اساس فاصله‌ی واقعی پیکسلی (getBoundingClientRect)،
+  // تغییر می‌دهیم — این کار مستقل از جهت RTL/LTR است و هیچ اثری روی اسکرول
+  // عمودی صفحه ندارد.
   const HERO_SLIDES = ['/hero-banner-1.webp', '/hero-banner-2.webp']
   const [heroIndex, setHeroIndex] = useState(0)
+  const heroIndexRef = useRef(0)
   const heroCarouselRef = useRef<HTMLDivElement>(null)
   const heroSlideRefs = useRef<(HTMLDivElement | null)[]>([])
+  // true یعنی این تغییرِ heroIndex را خودِ کاربر با اسکرول/سوایپ دستی ایجاد
+  // کرده، نه تایمر یا کلیک روی دات — پس نباید دوباره برنامه‌ای اسکرولش کنیم
+  // (همان تداخلی که باعث لگ/تکان موقع اسکرول دستی می‌شد).
+  const heroManualScroll = useRef(false)
+
+  useEffect(() => { heroIndexRef.current = heroIndex }, [heroIndex])
 
   // تایمر هر بار که heroIndex عوض شود (چه خودکار، چه با کلیک روی دات، چه با
   // اسکرول دستی کاربر) از نو شروع می‌شود؛ یعنی همیشه ۵ ثانیه بعد از «آخرین»
@@ -69,9 +81,19 @@ export default function Home() {
   }, [heroIndex])
 
   useEffect(() => {
-    heroSlideRefs.current[heroIndex]?.scrollIntoView({
-      behavior: 'smooth', inline: 'start', block: 'nearest',
-    })
+    // اگر این تغییر نتیجه‌ی اسکرول دستی خودِ کاربر بوده، اسلاید همین الان هم
+    // همان‌جاست که باید باشد؛ دوباره اسکرول برنامه‌ای لازم نیست.
+    if (heroManualScroll.current) {
+      heroManualScroll.current = false
+      return
+    }
+    const container = heroCarouselRef.current
+    const slide = heroSlideRefs.current[heroIndex]
+    if (!container || !slide) return
+    const containerRect = container.getBoundingClientRect()
+    const slideRect = slide.getBoundingClientRect()
+    const delta = slideRect.left - containerRect.left
+    container.scrollTo({ left: container.scrollLeft + delta, behavior: 'smooth' })
   }, [heroIndex])
 
   // اگر کاربر خودش دستی اسلایدها را اسکرول/سوایپ کند، دات فعال را هم‌زمان با
@@ -85,7 +107,10 @@ export default function Home() {
         entries.forEach(entry => {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
             const idx = heroSlideRefs.current.findIndex(el => el === entry.target)
-            if (idx !== -1) setHeroIndex(idx)
+            if (idx !== -1 && idx !== heroIndexRef.current) {
+              heroManualScroll.current = true
+              setHeroIndex(idx)
+            }
           }
         })
       },
