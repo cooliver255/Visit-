@@ -17,6 +17,21 @@ function stripParenthetical(name: string): string {
 }
 
 /**
+ * بعضی کالاها با اینکه موجودی دارند، دکمه‌ی «افزودن» برایشان کار نمی‌کرد.
+ * علتش این بود که ERP برای بعضی کالاها Quantity/SellPrice را به‌صورت رشته
+ * (مثلاً "12.0000" به‌جای عدد 12) برمی‌گرداند؛ چون کد فقط با `?? 0` این
+ * مقدار را دست‌نخورده نگه می‌داشت (نه با Number تبدیل می‌کرد)، بعضی مقایسه‌های
+ * دقیق مثل `qty === 0` در index.tsx برای رشته‌ی "0" درست کار نمی‌کرد و برعکس
+ * `qty <= 0` برای رشته‌هایی مثل "0.0000" true می‌شد — یعنی دکمه فعال/موجود
+ * نشان داده می‌شد ولی addToCart به‌خاطر `if (p.qty <= 0) return` هیچ کاری
+ * نمی‌کرد. اینجا همیشه عدد واقعی برمی‌گردانیم تا این ناهماهنگی از بین برود.
+ */
+function toNum(v: unknown, fallback = 0): number {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : fallback
+}
+
+/**
  * GET /api/erp/products
  * موجودی/قیمت زنده از سبزافزار + دسته‌بندی از Supabase
  *
@@ -122,9 +137,9 @@ async function buildProducts(branchCode: string): Promise<Product[]> {
       catLabel: stripParenthetical(erpGroupName) || undefined,
       subcat: '',
       description: meta?.description ?? '',
-      qty: g.Quantity ?? 0,
-      price: g.SellPrice ?? 0,
-      discountPercent: g.DiscountPercent ?? 0,
+      qty: toNum(g.Quantity),
+      price: toNum(g.SellPrice),
+      discountPercent: toNum(g.DiscountPercent),
       unit: g.UnitName ?? '',
       goodId: g.GoodId,
     }
