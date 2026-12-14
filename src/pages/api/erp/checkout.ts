@@ -186,17 +186,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    // ✅ تست قبلی (DocNo="1" + PersonId=254432 + LocationId="7") موفق شد و
-    // 200 گرفتیم! یعنی مشکل قطعاً یکی از این سه مقدار بوده، نه چیز دیگه.
-    // 🧪 تست موقت بعدی (۱۴۰۴/۰۹/۲۲): حالا DocNo را به مقدار واقعی و پویا
-    // (تایم‌استمپ) برمی‌گردونیم و فقط PersonId=254432 و LocationId="7" رو
-    // ثابت نگه می‌داریم، تا ببینیم مشکل خودِ DocNo پویا بوده یا نه.
-    // ⚠️ PersonId و LocationId هنوز هاردکدن — بعد از این تست باید مقادیر
-    // واقعی‌شون (personId واقعی هر مشتری، و LocationId درستِ فروشگاه) را از
-    // حژبر بگیریم و جایگزین کنیم.
+    // ✅ تست قبلی (DocNo واقعی + PersonId=254432 + LocationId="7") هم موفق
+    // شد و شماره فاکتور واقعی (102189255) هم درست نمایش داده شد! یعنی DocNo
+    // پویا مشکلی نداشت. حالا فقط دو مظنون می‌مونه: LocationId و PersonId.
+    // 🧪 تست موقت بعدی (۱۴۰۴/۰۹/۲۲): LocationId="7" رو (که می‌دونیم درسته)
+    // نگه می‌داریم، ولی PersonId رو به حالت واقعیِ مشتری تکراری (0) برمی‌گردونیم
+    // تا ببینیم فقط LocationId مقصر بوده یا PersonId هم واقعاً لازمه.
+    // ⚠️ LocationId هنوز هاردکدِ "7" است — بعد از این تست باید از حژبر بپرسیم
+    // آیا "7" مقدار همیشگی و درستِ همین فروشگاهه یا باید env را عوض کنیم.
     const histFactorPayload = {
       DocNo: docNo,
-      PersonId: 254432,
+      PersonId: personId ?? 0,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
       IssueDateTime: now.toISOString(),
