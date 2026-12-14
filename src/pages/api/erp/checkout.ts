@@ -186,17 +186,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
+    // 🧪🧪 تست موقت فوق‌العاده مهم (۱۴۰۴/۰۹/۲۲): حژبر توی Postman خودش دقیقاً
+    // با DocNo="1"، PersonId=254432 و LocationId="7" یه 200 OK واقعی گرفت.
+    // اینجا موقتاً دقیقاً همین سه مقدار رو هاردکد می‌کنیم (به‌جای مقادیر واقعی
+    // خودمون) تا مطمئن بشیم مشکل از این مقادیر خاص (مثلاً LocationId یا
+    // PersonId نامعتبر) بوده یا نه. ⚠️ این فقط برای همین یک تست است — بعد از
+    // گرفتن نتیجه حتماً باید برگردونده بشه به مقادیر واقعی (docNo واقعی،
+    // personId واقعی از Supabase/AddCustomer، و locationId از ENV).
     const histFactorPayload = {
-      DocNo: docNo,
-      // 🧪 تست موقت (۱۴۰۴/۰۹/۲۲): قبلاً وقتی personId پیدا نمی‌شد (مشتری
-      // قبلاً در ERP ثبت شده و AddCustomer 404 می‌داد)، کلید PersonId اصلاً
-      // توی JSON فرستاده نمی‌شد (چون JSON.stringify مقدار undefined را حذف
-      // می‌کند). این دقیقاً همون حالتیه که توی تمام تست‌های قبلی رخ داده —
-      // یعنی فرض «PersonId اختیاریه» هیچ‌وقت واقعاً امتحان نشده بود. حالا
-      // به‌جای حذف کامل کلید، 0 می‌فرستیم تا ببینیم سرور به عدم‌حضور کلید
-      // حساسه یا نه. اگه نتیجه عوض شد، یعنی باید روش درست PersonId پیدا
-      // کردن مشتری‌های تکراری رو از حژبر بگیریم.
-      PersonId: personId ?? 0,
+      DocNo: '1',
+      PersonId: 254432,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
       IssueDateTime: now.toISOString(),
@@ -214,7 +213,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // اینجا برمی‌گردونیمش.
       CreditCardAmount: 0,
       PayAmount: totalPrice,
-      LocationId: locationId,
+      LocationId: '7',
       histFactorDocDetails: factorDetails,
     }
 
