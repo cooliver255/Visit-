@@ -54,7 +54,10 @@ export default function Login() {
       if (data.isNewCustomer) {
         setStep('signup')
       } else {
-        router.push('/')
+        // ✅ (۱۴۰۴/۰۹/۲۲) replace نه push: وگرنه /login توی تاریخچه‌ی مرورگر
+        // می‌مونه و دکمه‌ی برگشتِ گوشی کاربرِ لاگین‌شده رو دوباره می‌بره روی
+        // فرم ورود/ثبت‌نام (با اینکه Session و کوکی کاملاً معتبره).
+        router.replace('/')
       }
     } catch {
       setError('خطا در اتصال به سرور')
@@ -74,7 +77,8 @@ export default function Login() {
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error || 'خطا'); return }
-      router.push('/')
+      // ✅ همون دلیل بالا — replace نه push
+      router.replace('/')
     } catch {
       setError('خطا در اتصال به سرور')
     } finally {
