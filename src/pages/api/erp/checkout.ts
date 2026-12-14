@@ -186,15 +186,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    // 🧪🧪 تست موقت فوق‌العاده مهم (۱۴۰۴/۰۹/۲۲): حژبر توی Postman خودش دقیقاً
-    // با DocNo="1"، PersonId=254432 و LocationId="7" یه 200 OK واقعی گرفت.
-    // اینجا موقتاً دقیقاً همین سه مقدار رو هاردکد می‌کنیم (به‌جای مقادیر واقعی
-    // خودمون) تا مطمئن بشیم مشکل از این مقادیر خاص (مثلاً LocationId یا
-    // PersonId نامعتبر) بوده یا نه. ⚠️ این فقط برای همین یک تست است — بعد از
-    // گرفتن نتیجه حتماً باید برگردونده بشه به مقادیر واقعی (docNo واقعی،
-    // personId واقعی از Supabase/AddCustomer، و locationId از ENV).
+    // ✅ تست قبلی (DocNo="1" + PersonId=254432 + LocationId="7") موفق شد و
+    // 200 گرفتیم! یعنی مشکل قطعاً یکی از این سه مقدار بوده، نه چیز دیگه.
+    // 🧪 تست موقت بعدی (۱۴۰۴/۰۹/۲۲): حالا DocNo را به مقدار واقعی و پویا
+    // (تایم‌استمپ) برمی‌گردونیم و فقط PersonId=254432 و LocationId="7" رو
+    // ثابت نگه می‌داریم، تا ببینیم مشکل خودِ DocNo پویا بوده یا نه.
+    // ⚠️ PersonId و LocationId هنوز هاردکدن — بعد از این تست باید مقادیر
+    // واقعی‌شون (personId واقعی هر مشتری، و LocationId درستِ فروشگاه) را از
+    // حژبر بگیریم و جایگزین کنیم.
     const histFactorPayload = {
-      DocNo: '1',
+      DocNo: docNo,
       PersonId: 254432,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
