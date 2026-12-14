@@ -404,21 +404,6 @@ export default function Home() {
               <div className="mobile-menu-title">🛒 دسته‌بندی‌ها</div>
               <button className="mobile-close" onClick={() => setMobileMenuOpen(false)}>✕</button>
             </div>
-            {/* Summary */}
-            <div style={{marginBottom:16,padding:'12px 0',borderBottom:'1px solid var(--hairline)'}}>
-              <div style={{display:'flex',justifyContent:'space-between',marginBottom:8}}>
-                <span style={{fontSize:13,color:'var(--text-3)'}}>موجود</span>
-                <span style={{fontWeight:700,color:'var(--green-1)'}}>{allProducts.filter(p=>p.qty>3).length}</span>
-              </div>
-              <div style={{display:'flex',justifyContent:'space-between',marginBottom:8}}>
-                <span style={{fontSize:13,color:'var(--text-3)'}}>رو به اتمام</span>
-                <span style={{fontWeight:700,color:'var(--warn)'}}>{allProducts.filter(p=>p.qty>0&&p.qty<=3).length}</span>
-              </div>
-              <div style={{display:'flex',justifyContent:'space-between'}}>
-                <span style={{fontSize:13,color:'var(--text-3)'}}>ناموجود</span>
-                <span style={{fontWeight:700,color:'var(--danger)'}}>{allProducts.filter(p=>p.qty===0).length}</span>
-              </div>
-            </div>
             {/* Cats */}
             <button
               onClick={() => { setActiveCat('all'); setMobileMenuOpen(false) }}
@@ -504,23 +489,6 @@ export default function Home() {
 
         {/* SIDEBAR */}
         <aside className="sidebar">
-          {/* Summary */}
-          <div className="summary-panel">
-            <div className="sidebar-title">وضعیت موجودی</div>
-            <div className="summary-row">
-              <span className="summary-label">✅ موجود</span>
-              <span className="summary-num num-ok">{allProducts.filter(p=>p.qty>3).length}</span>
-            </div>
-            <div className="summary-row">
-              <span className="summary-label">⚠️ رو به اتمام</span>
-              <span className="summary-num num-low">{allProducts.filter(p=>p.qty>0&&p.qty<=3).length}</span>
-            </div>
-            <div className="summary-row">
-              <span className="summary-label">❌ ناموجود</span>
-              <span className="summary-num num-out">{allProducts.filter(p=>p.qty===0).length}</span>
-            </div>
-          </div>
-
           {/* Category list */}
           <div className="sidebar-panel">
             <div className="sidebar-title">دسته‌بندی‌ها</div>
