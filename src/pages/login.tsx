@@ -9,6 +9,7 @@ export default function Login() {
   const [step, setStep] = useState<Step>('loading')
   const [token, setToken] = useState('')
   const [baleUrl, setBaleUrl] = useState('')
+  const [clicked, setClicked] = useState(false) // true فقط بعد از زدنِ دکمه‌ی «ورود با بله»
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [loading, setLoading] = useState(false)
@@ -133,15 +134,17 @@ export default function Login() {
                     <a
                       className="btn-primary"
                       href={baleUrl}
+                      onClick={() => setClicked(true)}
                       style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}
                     >
                       ورود با بله 🔵
                     </a>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', fontSize: 13, color: 'var(--text-3)' }}>
-                      <span className="spinner-sm" />
-                      در انتظار تأیید توی بله…
-                    </div>
-                    <button className="btn-secondary" onClick={startLogin}>لینک باز نشد؟ یک لینک جدید بساز</button>
+                    {clicked && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', fontSize: 13, color: 'var(--text-3)' }}>
+                        <span className="spinner-sm" />
+                        در انتظار تأیید توی بله…
+                      </div>
+                    )}
                   </>
                 )}
               </div>
