@@ -3,22 +3,26 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { buildSetSessionCookie } from '@/lib/session'
 
 /**
- * Body: { token, code }
- * اگر کد درست باشد: اگر این موبایل قبلاً در جدول customers ثبت شده
- * («باشگاه مشتریان»)، همین‌جا Session می‌سازیم و کاربر وارد می‌شود.
- * اگر مشتری جدید است، isNewCustomer=true برمی‌گردد تا صفحه‌ی لاگین نام و
- * نام‌خانوادگی را هم بپرسد (برای complete-signup).
+ * Body: { token }
+ * دیگر کدی وجود ندارد — این endpoint را صفحه‌ی لاگین هر چند ثانیه یک‌بار
+ * poll می‌کند (بعد از این‌که کاربر دکمه‌ی «ورود با بله» را زد) تا ببیند آیا
+ * کاربر توی بله شماره‌اش را به اشتراک گذاشته یا نه (bale-webhook.ts همان‌جا
+ * mobile را روی Session ذخیره می‌کند).
+ *
+ * پاسخ‌ها:
+ *   202 { pending: true }  → هنوز شماره‌اش را توی بله به اشتراک نگذاشته، صفحه‌ی لاگین باید دوباره تلاش کند
+ *   400 { error }          → نشست پیدا نشد یا منقضی شده
+ *   200 { ok, isNewCustomer, ... } → شماره تأیید شد؛ اگر مشتری قبلی بود، همین‌جا وارد می‌شود
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
   const token = String(req.body?.token || '')
-  const code = String(req.body?.code || '').trim()
-  if (!token || !code) return res.status(400).json({ error: 'اطلاعات ناقص است' })
+  if (!token) return res.status(400).json({ error: 'اطلاعات ناقص است' })
 
   const { data: session, error } = await supabaseAdmin
     .from('login_sessions')
-    .select('token, mobile, otp_code, expires_at')
+    .select('token, mobile, expires_at')
     .eq('token', token)
     .maybeSingle()
 
@@ -26,11 +30,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (new Date(session.expires_at).getTime() < Date.now()) {
     return res.status(400).json({ error: 'این نشست منقضی شده، دوباره تلاش کن' })
   }
-  if (!session.otp_code) {
-    return res.status(400).json({ error: 'هنوز کدی دریافت نشده — اول از بله دکمه‌ی شروع را بزن' })
-  }
-  if (session.otp_code !== code) {
-    return res.status(400).json({ error: 'کد وارد شده اشتباه است' })
+  if (!session.mobile) {
+    // هنوز توی بله روی «اشتراک‌گذاری شماره تماس» نزده — خطا نیست، فقط باید صبر کرد
+    return res.status(202).json({ pending: true })
   }
 
   await supabaseAdmin.from('login_sessions').update({ verified: true }).eq('token', token)

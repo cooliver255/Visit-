@@ -1,5 +1,4 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import crypto from 'crypto'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { sendBaleMessage, requestBaleContact, normalizeIranMobile } from '@/lib/bale'
 
@@ -11,9 +10,11 @@ import { sendBaleMessage, requestBaleContact, normalizeIranMobile } from '@/lib/
  *    → ما chat_id رو روی Session ذخیره می‌کنیم و با یک دکمه از او می‌خوایم
  *    شماره‌ی واقعیِ اکانتش رو با «اشتراک‌گذاری شماره تماس» بفرسته (تایپی نیست،
  *    فقط خودِ صاحبِ اکانت می‌تونه بزنه).
- * ۲. کاربر دکمه رو می‌زنه → بله یک پیام از نوع contact می‌فرسته → تازه این‌جا
- *    کد ورود رو می‌سازیم و با همون شماره‌ی تأییدشده (نه شماره‌ای که شاید
- *    توی سایت تایپ کرده بود) ذخیره و ارسال می‌کنیم.
+ * ۲. کاربر دکمه رو می‌زنه → بله یک پیام از نوع contact می‌فرسته → همون‌جا
+ *    شماره‌ی تأییدشده رو روی Session ذخیره می‌کنیم. دیگه کدی ساخته/فرستاده
+ *    نمی‌شه — سایت (صفحه‌ی لاگین) خودش با polling منتظر می‌مونه تا همین شماره
+ *    روی Session ثبت بشه و خودکار کاربر رو وارد می‌کنه، بدون این‌که کاربر
+ *    مجبور باشه کدی رو بین بله و سایت دستی کپی/تایپ کنه.
  *
  * ⚠️ همیشه 200 برمی‌گردانیم تا بله دوباره‌دوباره تلاش نکند؛ خطاها فقط لاگ می‌شوند.
  */
@@ -42,12 +43,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({ ok: true })
       }
 
-      // جدیدترین نشستی که برای همین chat_id باز شده و هنوز کدی نگرفته
+      // جدیدترین نشستی که برای همین chat_id باز شده و هنوز شماره‌اش تأیید نشده
       const { data: session, error } = await supabaseAdmin
         .from('login_sessions')
-        .select('token, expires_at, otp_code')
+        .select('token, expires_at, mobile')
         .eq('chat_id', String(chatId))
-        .is('otp_code', null)
+        .eq('mobile', '')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -61,20 +62,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({ ok: true })
       }
 
-      const otpCode = String(crypto.randomInt(10000, 99999))
+      // شماره‌ی تأییدشده جای شماره‌ی خالیِ اولیه می‌شینه؛ همین که این مقدار
+      // ثبت بشه، صفحه‌ی لاگین (که داره این Session رو poll می‌کنه) خودش
+      // می‌فهمه و کاربر رو وارد می‌کنه — دیگه کدی لازم نیست.
       const { error: updateErr } = await supabaseAdmin
         .from('login_sessions')
-        .update({ otp_code: otpCode, mobile }) // شماره‌ی تأییدشده جای شماره‌ی تایپی می‌شینه
+        .update({ mobile })
         .eq('token', session.token)
 
       if (updateErr) {
-        console.error('خطا در ذخیره‌ی کد OTP:', updateErr)
+        console.error('خطا در ذخیره‌ی شماره‌ی تأییدشده:', updateErr)
         return res.status(200).json({ ok: true })
       }
 
       await sendBaleMessage(
         chatId,
-        `کد ورود شما به فروشگاه: ${otpCode}\nاین کد تا ۱۰ دقیقه معتبر است.`,
+        '✅ شماره‌ت تأیید شد! برگرد به سایت فروشگاه، خودش واردت می‌کنه.',
         true
       )
       return res.status(200).json({ ok: true })
