@@ -197,12 +197,15 @@ img { max-width: 100%; display: block; }
 /* Cart drawer: header + total/actions stay fixed, only the item list scrolls */
 .modal.cart-modal {
   display: flex; flex-direction: column;
-  max-height: calc(100vh - 40px);
+  max-height: min(80vh, 620px); /* سقف ایمنی برای گوشی‌های خیلی کوتاه */
 }
 .cart-items-scroll {
   display: flex; flex-direction: column; gap: 8px;
   overflow-y: auto; min-height: 0;
   margin: 0 -4px; padding: 0 4px;
+  /* عمداً کوتاه: فقط حدود ۴-۵ کالا دیده بشه، بقیه با اسکرول — دیگه قدِ
+     صفحه‌ی گوشی نشه */
+  max-height: 300px;
 }
 .modal.cart-modal .modal-top,
 .modal.cart-modal .summary-row,
