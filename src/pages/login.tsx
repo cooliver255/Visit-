@@ -4,6 +4,28 @@ import Head from 'next/head'
 
 type Step = 'loading' | 'ready' | 'signup'
 
+// ✅ (۱۴۰۴/۰۹/۲۵) رفع باگ «برگشتن از بله = شروع از اول»: وقتی کاربر توی اپ
+// بله می‌ره و بعد برمی‌گرده، خیلی از مرورگرهای موبایل (خصوصاً اندروید) تبِ
+// پس‌زمینه‌ی سایت رو از حافظه خالی می‌کنن؛ برگشتن یعنی این صفحه از نو Load
+// می‌شه (نه این‌که همون state قبلی ادامه پیدا کنه). قبلاً هر بار Load شدن یعنی
+// ساختنِ یک نشستِ (token) کاملاً تازه با request-otp — که نشستِ قبلی (همونی که
+// بله توش شماره رو تأیید کرده بود) رو بلااستفاده می‌ذاشت و کاربر دوباره
+// می‌دید انگار باید از اول دکمه‌ی «ورود با بله» رو بزنه.
+// راه‌حل: token رو توی sessionStorage نگه می‌داریم. موقع Load شدنِ صفحه، اول
+// چک می‌کنیم آیا یک نشستِ هنوز معتبر (کمتر از ۱۰ دقیقه) از قبل داریم؛ اگه
+// داشتیم همون رو ادامه می‌دیم، نه این‌که یک نشستِ تازه بسازیم.
+const TOKEN_KEY = 'blinket_login_token'
+const BALE_URL_KEY = 'blinket_login_bale_url'
+const EXPIRES_KEY = 'blinket_login_expires'
+
+function clearSavedLogin() {
+  try {
+    sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(BALE_URL_KEY)
+    sessionStorage.removeItem(EXPIRES_KEY)
+  } catch { /* سافاری در حالت خصوصی ممکنه sessionStorage رو ببنده — مهم نیست */ }
+}
+
 export default function Login() {
   const router = useRouter()
   const [step, setStep] = useState<Step>('loading')
@@ -37,6 +59,7 @@ export default function Login() {
   // اندروید، قابل‌اعتمادتره.
   const startLogin = async () => {
     stopPolling()
+    clearSavedLogin()
     setError('')
     setStep('loading')
     try {
@@ -46,10 +69,27 @@ export default function Login() {
       setToken(data.token)
       setBaleUrl(data.baleUrl)
       setStep('ready')
+      try {
+        sessionStorage.setItem(TOKEN_KEY, data.token)
+        sessionStorage.setItem(BALE_URL_KEY, data.baleUrl)
+        sessionStorage.setItem(EXPIRES_KEY, String(Date.now() + 10 * 60 * 1000))
+      } catch { /* ignore */ }
       pollTimer.current = setInterval(() => checkLogin(data.token), 2500)
     } catch {
       setError('خطا در اتصال به سرور')
     }
+  }
+
+  // نشستِ ذخیره‌شده (قبل از برگشتن از بله) رو، اگه هنوز منقضی نشده، از نو شروع می‌کنه
+  const resumeLogin = (savedToken: string, savedBaleUrl: string) => {
+    stopPolling()
+    setError('')
+    setToken(savedToken)
+    setBaleUrl(savedBaleUrl)
+    setClicked(true) // قبلاً دکمه رو زده بوده، وگرنه این نشست ساخته نمی‌شد
+    setStep('ready')
+    checkLogin(savedToken) // چک فوری، بدون معطلی تا دور اول تایمر برسه
+    pollTimer.current = setInterval(() => checkLogin(savedToken), 2500)
   }
 
   const checkLogin = async (t: string) => {
@@ -63,11 +103,14 @@ export default function Login() {
 
       stopPolling()
       const data = await res.json()
-      if (!res.ok) { setError(data.error || 'خطا'); return }
+      if (!res.ok) { setError(data.error || 'خطا'); clearSavedLogin(); return }
 
       if (data.isNewCustomer) {
         setStep('signup')
+        // نشستِ ذخیره‌شده دیگه لازم نیست، ولی token هنوز لازمه (تو completeSignup استفاده می‌شه)
+        clearSavedLogin()
       } else {
+        clearSavedLogin()
         // ✅ (۱۴۰۴/۰۹/۲۲) replace نه push: وگرنه /login توی تاریخچه‌ی مرورگر
         // می‌مونه و دکمه‌ی برگشتِ گوشی کاربرِ لاگین‌شده رو دوباره می‌بره روی
         // فرم ورود/ثبت‌نام (با اینکه Session و کوکی کاملاً معتبره).
@@ -79,8 +122,42 @@ export default function Login() {
   }
 
   useEffect(() => {
-    startLogin()
-    return stopPolling
+    let savedToken = '', savedBaleUrl = '', savedExpires = ''
+    try {
+      savedToken = sessionStorage.getItem(TOKEN_KEY) || ''
+      savedBaleUrl = sessionStorage.getItem(BALE_URL_KEY) || ''
+      savedExpires = sessionStorage.getItem(EXPIRES_KEY) || ''
+    } catch { /* ignore */ }
+
+    if (savedToken && savedBaleUrl && savedExpires && Number(savedExpires) > Date.now()) {
+      // این صفحه قبلاً یک‌بار باز شده بوده (مثلاً کاربر رفته تو بله و برگشته)
+      // و نشستش هنوز معتبره — همون رو ادامه می‌دیم، نه این‌که از اول بسازیم
+      resumeLogin(savedToken, savedBaleUrl)
+    } else {
+      clearSavedLogin() // اگه منقضی شده بود یا ناقص بود، پاکش کن
+      startLogin()
+    }
+
+    // اگه کاربر از اپ بله برگرده و این تب (بدون Reload) دوباره فعال بشه، یک
+    // چکِ فوری بزن — وگرنه تا ۲.۵ ثانیه‌ی بعدیِ تایمر معطل می‌مونه (تایمرها
+    // توی تبِ پس‌زمینه‌ی موبایل معمولاً کند/متوقف می‌شن). از sessionStorage
+    // می‌خونیم نه از state، چون این closure فقط یک‌بار (موقع mount) ساخته شده
+    // و state همون لحظه‌ی اول رو می‌بینه، نه مقدار به‌روزش رو.
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      let t = '', exp = ''
+      try {
+        t = sessionStorage.getItem(TOKEN_KEY) || ''
+        exp = sessionStorage.getItem(EXPIRES_KEY) || ''
+      } catch { /* ignore */ }
+      if (t && exp && Number(exp) > Date.now()) checkLogin(t)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+
+    return () => {
+      stopPolling()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
