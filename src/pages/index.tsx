@@ -329,7 +329,7 @@ export default function Home() {
       {cartOpen && (
         <div className="modal-bg open visible"
           onClick={e => { if (e.target === e.currentTarget) setCartOpen(false) }}>
-          <div className="modal" style={{maxWidth:420}}>
+          <div className="modal cart-modal" style={{maxWidth:420}}>
             <div className="modal-top">
               <div className="modal-title">🛒 سبد خرید</div>
               <button className="modal-close" onClick={() => setCartOpen(false)}>✕</button>
@@ -341,21 +341,23 @@ export default function Home() {
                 سبد خرید شما خالی است
               </div>
             ) : (
-              <div className="form-grid">
-                {cart.items.map(it => (
-                  <div key={it.id} className="search-result-item" style={{borderRadius:'var(--r-chip)', border:'1px solid var(--hairline)'}}>
-                    <div style={{flex:1}}>
-                      <div className="sr-name">{it.name}</div>
-                      <div className="sr-sub">{it.price > 0 ? `${it.price.toLocaleString('fa-IR')} ریال` : 'قیمت در حال بارگذاری'}</div>
+              <>
+                <div className="cart-items-scroll">
+                  {cart.items.map(it => (
+                    <div key={it.id} className="search-result-item" style={{borderRadius:'var(--r-chip)', border:'1px solid var(--hairline)'}}>
+                      <div style={{flex:1}}>
+                        <div className="sr-name">{it.name}</div>
+                        <div className="sr-sub">{it.price > 0 ? `${it.price.toLocaleString('fa-IR')} ریال` : 'قیمت در حال بارگذاری'}</div>
+                      </div>
+                      <div className="stock-ctrl">
+                        <button className="qty-btn minus" onClick={() => cart.setQty(it.id, it.qty - 1)}>−</button>
+                        <div className="qty-box">{it.qty}</div>
+                        <button className="qty-btn" onClick={() => cart.setQty(it.id, it.qty + 1)}>+</button>
+                      </div>
+                      <button className="modal-close" onClick={() => cart.removeItem(it.id)} title="حذف">✕</button>
                     </div>
-                    <div className="stock-ctrl">
-                      <button className="qty-btn minus" onClick={() => cart.setQty(it.id, it.qty - 1)}>−</button>
-                      <div className="qty-box">{it.qty}</div>
-                      <button className="qty-btn" onClick={() => cart.setQty(it.id, it.qty + 1)}>+</button>
-                    </div>
-                    <button className="modal-close" onClick={() => cart.removeItem(it.id)} title="حذف">✕</button>
-                  </div>
-                ))}
+                  ))}
+                </div>
 
                 <div className="summary-row" style={{borderTop:'1px solid var(--hairline)', paddingTop:12, marginTop:4}}>
                   <span className="summary-label">جمع کل</span>
@@ -369,7 +371,7 @@ export default function Home() {
                     ادامه و تسویه‌حساب
                   </a>
                 </div>
-              </div>
+              </>
             )}
           </div>
         </div>
