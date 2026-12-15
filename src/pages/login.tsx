@@ -1,56 +1,69 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import Head from 'next/head'
 
-type Step = 'mobile' | 'otp' | 'signup'
+type Step = 'loading' | 'ready' | 'signup'
 
 export default function Login() {
   const router = useRouter()
-  const [step, setStep] = useState<Step>('mobile')
-  const [mobile, setMobile] = useState('')
+  const [step, setStep] = useState<Step>('loading')
   const [token, setToken] = useState('')
-  const [code, setCode] = useState('')
+  const [baleUrl, setBaleUrl] = useState('')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [baleUrl, setBaleUrl] = useState('')
 
-  const requestOtp = async () => {
-    if (!/^09\d{9}$/.test(mobile.trim())) {
-      setError('شماره موبایل معتبر نیست (مثال: 09123456789)'); return
-    }
-    setLoading(true); setError('')
+  const pollTimer = useRef<ReturnType<typeof setInterval>>()
+  const stopPolling = () => { clearInterval(pollTimer.current) }
+
+  // دیگر شماره‌ای از کاربر توی سایت نمی‌پرسیم (شماره‌ی واقعی را فقط خودِ بله،
+  // با دکمه‌ی اشتراک‌گذاری شماره تماس، تأیید می‌کند) و دیگر کدی هم بین بله و
+  // سایت رد و بدل نمی‌شه. به‌محض باز شدن صفحه، بدون نیاز به هیچ ورودی، یک
+  // نشست ورود می‌سازیم، لینک بله رو آماده می‌کنیم، و از همون لحظه شروع
+  // می‌کنیم به poll کردن سرور؛ همین که کاربر توی بله شماره‌اش رو به اشتراک
+  // بذاره (bale-webhook.ts آن را روی همین Session ذخیره می‌کند)، در یکی از
+  // همین پول‌ها خودکار می‌فهمیم و بدون هیچ کد یا کلیک اضافه‌ای واردش می‌کنیم.
+  //
+  // نکته‌ی مهم برای آیفون: قبلاً لینک بله رو با window.open(...، '_blank')
+  // داخل یک تابع async (بعد از await fetch) باز می‌کردیم. سافاری روی آیفون
+  // بعد از یک عملیات async، دیگر این کلیک را «اقدام مستقیم کاربر» حساب
+  // نمی‌کند و اغلب به‌جای باز کردن اپ بله، فقط خودِ سایت ble.ir را باز می‌کند
+  // (همونی که کاربر مجبور می‌شد توش «ثبت‌نام» کنه). راه‌حل: لینک را از قبل
+  // (همین‌جا، با useEffect) می‌سازیم و دکمه‌ی ورود با بله را یک <a href=...>
+  // ساده نگه می‌داریم؛ یعنی کلیک کاربر مستقیماً همون لینک نهایی رو باز می‌کنه،
+  // بدون هیچ await ای وسطش — این برای هندآف درست به اپ، هم روی آیفون و هم
+  // اندروید، قابل‌اعتمادتره.
+  const startLogin = async () => {
+    stopPolling()
+    setError('')
+    setStep('loading')
     try {
-      const res = await fetch('/api/auth/request-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mobile: mobile.trim() }),
-      })
+      const res = await fetch('/api/auth/request-otp', { method: 'POST' })
       const data = await res.json()
-      if (!res.ok) { setError(data.error || 'خطا'); return }
+      if (!res.ok) { setError(data.error || 'خطا در ساخت لینک ورود'); return }
       setToken(data.token)
       setBaleUrl(data.baleUrl)
-      window.open(data.baleUrl, '_blank')
-      setStep('otp')
+      setStep('ready')
+      pollTimer.current = setInterval(() => checkLogin(data.token), 2500)
     } catch {
       setError('خطا در اتصال به سرور')
-    } finally {
-      setLoading(false)
     }
   }
 
-  const verifyOtp = async () => {
-    if (!code.trim()) { setError('کد را وارد کن'); return }
-    setLoading(true); setError('')
+  const checkLogin = async (t: string) => {
     try {
       const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, code: code.trim() }),
+        body: JSON.stringify({ token: t }),
       })
+      if (res.status === 202) return // هنوز توی بله شماره‌ش رو به اشتراک نذاشته — صبر می‌کنیم
+
+      stopPolling()
       const data = await res.json()
       if (!res.ok) { setError(data.error || 'خطا'); return }
+
       if (data.isNewCustomer) {
         setStep('signup')
       } else {
@@ -60,11 +73,15 @@ export default function Login() {
         router.replace('/')
       }
     } catch {
-      setError('خطا در اتصال به سرور')
-    } finally {
-      setLoading(false)
+      // خطای شبکه‌ی موقت — دور بعدیِ تایمر دوباره تلاش می‌کند، همین حالا قطعش نمی‌کنیم
     }
   }
+
+  useEffect(() => {
+    startLogin()
+    return stopPolling
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const completeSignup = async () => {
     if (!firstName.trim() || !lastName.trim()) { setError('نام و نام‌خانوادگی الزامی است'); return }
@@ -97,44 +114,36 @@ export default function Login() {
             <div className="brand-name">Blinket</div>
           </div>
 
-          {step === 'mobile' && (
+          {(step === 'loading' || step === 'ready') && (
             <>
-              <div className="login-title">ورود با شماره موبایل</div>
-              <div className="login-sub">برای ادامه، شماره موبایلت رو وارد کن</div>
-              <div className="login-form">
-                <div className="field">
-                  <label>شماره موبایل</label>
-                  <input type="text" value={mobile} style={{ direction: 'ltr', textAlign: 'right' }}
-                    onChange={e => setMobile(e.target.value)} placeholder="09xxxxxxxxx" />
-                </div>
-                {error && <div className="modal-error">{error}</div>}
-                <button className="btn-primary" onClick={requestOtp} disabled={loading}>
-                  {loading ? 'در حال ارسال…' : 'دریافت کد از طریق بله 🔵'}
-                </button>
-              </div>
-            </>
-          )}
-
-          {step === 'otp' && (
-            <>
-              <div className="login-title">کد را وارد کن</div>
+              <div className="login-title">ورود با بله</div>
               <div className="login-sub">
-                اپ بله باز شد. توی چت با ربات، روی دکمه‌ی «اشتراک‌گذاری شماره تماس» بزن
-                تا کدت بیاد (اگه اپ باز نشد،{' '}
-                <a href={baleUrl} target="_blank" rel="noreferrer">اینجا رو بزن</a>).
-                بعد از گرفتن کد، همین‌جا واردش کن.
+                روی دکمه‌ی زیر بزن تا اپ بله باز بشه و توی چت با ربات روی دکمه‌ی
+                «اشتراک‌گذاری شماره تماس» بزن. همین که این کار رو بکنی، خودِ این
+                صفحه خودکار می‌فهمه و واردت می‌کنه — نیازی نیست برگردی و کدی وارد کنی.
               </div>
               <div className="login-form">
-                <div className="field">
-                  <label>کد ۵ رقمی</label>
-                  <input type="text" value={code} style={{ direction: 'ltr', textAlign: 'center', fontSize: 20, letterSpacing: '0.3em' }}
-                    onChange={e => setCode(e.target.value.replace(/\D/g, ''))} maxLength={5} placeholder="•••••" />
-                </div>
                 {error && <div className="modal-error">{error}</div>}
-                <button className="btn-primary" onClick={verifyOtp} disabled={loading}>
-                  {loading ? 'در حال بررسی…' : 'تایید و ورود'}
-                </button>
-                <button className="btn-secondary" onClick={() => setStep('mobile')}>تغییر شماره موبایل</button>
+
+                {step === 'loading' && (
+                  <button className="btn-primary" disabled>در حال آماده‌سازی…</button>
+                )}
+                {step === 'ready' && (
+                  <>
+                    <a
+                      className="btn-primary"
+                      href={baleUrl}
+                      style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}
+                    >
+                      ورود با بله 🔵
+                    </a>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', fontSize: 13, color: 'var(--text-3)' }}>
+                      <span className="spinner-sm" />
+                      در انتظار تأیید توی بله…
+                    </div>
+                    <button className="btn-secondary" onClick={startLogin}>لینک باز نشد؟ یک لینک جدید بساز</button>
+                  </>
+                )}
               </div>
             </>
           )}
