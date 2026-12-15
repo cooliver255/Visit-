@@ -20,9 +20,21 @@ export function middleware(req: NextRequest) {
     pathname.startsWith('/_next') ||
     STATIC_FILE_RE.test(pathname)
 
+  const hasSession = Boolean(req.cookies.get('visit_session')?.value)
+
+  // ✅ (۱۴۰۴/۰۹/۲۶) رفع باگ «شورتکات همیشه می‌بره صفحه‌ی ثبت‌نام»: قبلاً اگه
+  // آدرس دقیقاً /login بود (مثلاً یک شورتکاتِ گوشی که دقیقاً همون لحظه‌ای
+  // ساخته شده که نوار آدرس هنوز /login نشون می‌داد)، بدون هیچ چکی رندر
+  // می‌شد — حتی اگه کاربر از قبل کوکیِ معتبر داشت. حالا اگه کاربر از قبل
+  // لاگینه و مستقیم سراغ /login بره، می‌فرستیمش به صفحه‌ی اصلی.
+  if (pathname === '/login' && hasSession) {
+    const url = req.nextUrl.clone()
+    url.pathname = '/'
+    return NextResponse.redirect(url)
+  }
+
   if (isPublic) return NextResponse.next()
 
-  const hasSession = Boolean(req.cookies.get('visit_session')?.value)
   if (!hasSession) {
     const url = req.nextUrl.clone()
     url.pathname = '/login'
