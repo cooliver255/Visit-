@@ -396,7 +396,6 @@ export default function Home() {
                   <line x1="13" y1="8" x2="13" y2="16" /><line x1="17" y1="8" x2="17" y2="16" />
                 </svg>
               </button>
-              <span style={{fontSize:12,color:'var(--text-4)',background:'var(--bg)',padding:'3px 8px',borderRadius:5,flexShrink:0}}>ESC</span>
             </div>
             {searchHits.length > 0 && (
               <div className="search-results-list">
