@@ -107,6 +107,11 @@ img { max-width: 100%; display: block; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading-text { color: var(--text-3); font-size: 14px; font-weight: 500; }
+.spinner-sm {
+  display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--hairline); border-top-color: var(--green-2);
+  animation: spin .8s linear infinite; flex-shrink: 0;
+}
 
 /* ── Toast ────────────────────────────────────────────────── */
 .toast {
