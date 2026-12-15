@@ -22,6 +22,14 @@ const TOKEN_KEY = 'blinket_login_token'
 const BALE_URL_KEY = 'blinket_login_bale_url'
 const EXPIRES_KEY = 'blinket_login_expires'
 const STEP_KEY = 'blinket_login_step' // 'ready' یا 'signup' — برای این‌که اگه وسطِ فرم اسم بسته بشه، دقیقاً همونجا برگرده
+// ✅ (۱۴۰۴/۰۹/۲۶) رفع باگ «اسپینر بدون کلیک»: قبلاً resumeLogin با دیدنِ
+// صرفِ وجودِ یک نشستِ ذخیره‌شده فرض می‌کرد کاربر حتماً دکمه‌ی «ورود با بله»
+// رو زده — ولی نشست (توکن+لینک) همون لحظه‌ی باز شدنِ صفحه، بدون نیاز به هیچ
+// کلیکی، ساخته و ذخیره می‌شه (برای آماده بودنِ لینک جلوی چشمِ آیفون). پس اگه
+// کاربر فقط صفحه رو باز کنه و بدون کلیک، ببنده/مینیمایز کنه/شورتکات بسازه و
+// برگرده، قبلاً اشتباهاً مستقیم اسپینرِ «در انتظار تأیید بله» نشون داده می‌شد.
+// حالا کلیکِ واقعی رو جدا و صریح ذخیره می‌کنیم.
+const CLICKED_KEY = 'blinket_login_clicked'
 
 function clearSavedLogin() {
   try {
@@ -29,6 +37,7 @@ function clearSavedLogin() {
     localStorage.removeItem(BALE_URL_KEY)
     localStorage.removeItem(EXPIRES_KEY)
     localStorage.removeItem(STEP_KEY)
+    localStorage.removeItem(CLICKED_KEY)
   } catch { /* سافاری در حالت خصوصی ممکنه localStorage رو ببنده — مهم نیست */ }
 }
 
@@ -88,12 +97,13 @@ export default function Login() {
   }
 
   // نشستِ ذخیره‌شده (قبل از برگشتن از بله) رو، اگه هنوز منقضی نشده، از نو شروع می‌کنه
-  const resumeLogin = (savedToken: string, savedBaleUrl: string) => {
+  const resumeLogin = (savedToken: string, savedBaleUrl: string, wasClicked: boolean) => {
     stopPolling()
     setError('')
     setToken(savedToken)
     setBaleUrl(savedBaleUrl)
-    setClicked(true) // قبلاً دکمه رو زده بوده، وگرنه این نشست ساخته نمی‌شد
+    // ✅ فقط اگه واقعاً قبلاً کلیک شده بود (نه صرفِ وجودِ نشست)، اسپینرِ انتظار رو نشون بده
+    setClicked(wasClicked)
     setStep('ready')
     checkLogin(savedToken) // چک فوری، بدون معطلی تا دور اول تایمر برسه
     pollTimer.current = setInterval(() => checkLogin(savedToken), 2500)
@@ -131,12 +141,13 @@ export default function Login() {
   }
 
   useEffect(() => {
-    let savedToken = '', savedBaleUrl = '', savedExpires = '', savedStep = ''
+    let savedToken = '', savedBaleUrl = '', savedExpires = '', savedStep = '', savedClicked = ''
     try {
       savedToken = localStorage.getItem(TOKEN_KEY) || ''
       savedBaleUrl = localStorage.getItem(BALE_URL_KEY) || ''
       savedExpires = localStorage.getItem(EXPIRES_KEY) || ''
       savedStep = localStorage.getItem(STEP_KEY) || ''
+      savedClicked = localStorage.getItem(CLICKED_KEY) || ''
     } catch { /* ignore */ }
 
     const stillValid = savedToken && savedExpires && Number(savedExpires) > Date.now()
@@ -148,8 +159,9 @@ export default function Login() {
       setStep('signup')
     } else if (stillValid && savedBaleUrl) {
       // این صفحه قبلاً یک‌بار باز شده بوده (مثلاً کاربر رفته تو بله و برگشته،
-      // حتی با بستنِ کاملِ مرورگر) و نشستش هنوز معتبره — همون رو ادامه می‌دیم
-      resumeLogin(savedToken, savedBaleUrl)
+      // حتی با بستنِ کاملِ مرورگر) و نشستش هنوز معتبره — همون رو ادامه می‌دیم.
+      // اسپینرِ انتظار رو فقط وقتی نشون می‌دیم که واقعاً قبلاً کلیک کرده بوده.
+      resumeLogin(savedToken, savedBaleUrl, savedClicked === 'true')
     } else {
       clearSavedLogin() // اگه منقضی شده بود یا ناقص بود، پاکش کن
       startLogin()
@@ -230,7 +242,13 @@ export default function Login() {
                     <a
                       className="btn-primary"
                       href={baleUrl}
-                      onClick={() => setClicked(true)}
+                      onClick={() => {
+                        setClicked(true)
+                        // ✅ کلیکِ واقعی رو جدا ذخیره می‌کنیم تا اگه بدون کلیک
+                        // صفحه بسته/مینیمایز بشه، دفعه‌ی بعد اشتباهاً اسپینرِ
+                        // انتظار نشون داده نشه (رجوع به کامنتِ بالای فایل)
+                        try { localStorage.setItem(CLICKED_KEY, 'true') } catch { /* ignore */ }
+                      }}
                       style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}
                     >
                       ورود با بله 🔵
