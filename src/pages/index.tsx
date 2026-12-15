@@ -40,6 +40,10 @@ export default function Home() {
   const [dbReady, setDbReady]     = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQ, setSearchQ]     = useState('')
+  // ✅ اسکنر بارکد کالا
+  const [scannerOpen, setScannerOpen] = useState(false)
+  const [scannerError, setScannerError] = useState('')
+  const html5QrRef = useRef<any>(null)
   const [cartOpen, setCartOpen]   = useState(false)
   const [toast, setToast]         = useState('')
   const [toastVis, setToastVis]   = useState(false)
@@ -261,6 +265,57 @@ export default function Home() {
   //    خودش زمان‌بندی می‌کند) انجام می‌شود، در نتیجه تایپ‌کردن هیچ‌وقت قفل نمی‌شود.
   // ۲) محدودکردن تعداد نتایجِ نمایش‌داده‌شده (حداکثر ۳۰ مورد) تا برای عبارت‌های
   //    کوتاه که صدها نتیجه دارند، رندر کردنِ خودِ لیست هم سنگین نشود.
+  // ✅ راه‌اندازی/خاموش‌کردن اسکنر بارکد — فقط وقتی مودال اسکنر بازه. کتابخونه
+  // (html5-qrcode) با import() پویا لود می‌شه تا به باندل اولیه‌ی صفحه اضافه
+  // نشه و فقط وقتی واقعاً لازم شد (کلیک روی دکمه‌ی اسکن) دانلود بشه.
+  useEffect(() => {
+    if (!scannerOpen) return
+    let cancelled = false
+    setScannerError('')
+
+    import('html5-qrcode').then(({ Html5Qrcode, Html5QrcodeSupportedFormats }) => {
+      if (cancelled) return
+      const qr = new Html5Qrcode('barcode-scanner-box', {
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.QR_CODE,
+        ],
+        verbose: false,
+      } as any)
+      html5QrRef.current = qr
+
+      qr.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 250, height: 150 } },
+        (decodedText: string) => {
+          // ✅ اسکن موفق: کد خونده‌شده رو مستقیم توی سرچ می‌ذاریم تا از همون
+          // منطق جستجوی p.id.includes(q) که قبلاً اضافه کردیم استفاده بشه
+          setSearchQ(decodedText)
+          setScannerOpen(false)
+          setSearchOpen(true)
+        },
+        () => { /* فریم‌هایی که بارکد توشون پیدا نشده — نیازی به هندل کردن نیست */ }
+      ).catch((err: any) => {
+        if (!cancelled) setScannerError('دسترسی به دوربین ممکن نشد — لطفاً اجازه‌ی دوربین رو بده یا از HTTPS استفاده کن.')
+        console.error('خطا در راه‌اندازی اسکنر بارکد:', err)
+      })
+    })
+
+    return () => {
+      cancelled = true
+      const qr = html5QrRef.current
+      if (qr) {
+        qr.stop().then(() => qr.clear()).catch(() => { /* ممکنه از قبل متوقف شده باشه */ })
+        html5QrRef.current = null
+      }
+    }
+  }, [scannerOpen])
+
   const deferredSearchQ = useDeferredValue(searchQ)
   const searchHits = useMemo(() => {
     if (deferredSearchQ.length < 1) return allProducts.slice(0, 12)
@@ -296,6 +351,31 @@ export default function Home() {
       {/* Toast */}
       <div className={`toast${toastVis ? ' show' : ''}`}>{toast}</div>
 
+      {/* ✅ اسکنر بارکد کالا */}
+      {scannerOpen && (
+        <div className="modal-bg open visible" style={{zIndex:1000}}
+          onClick={e => { if (e.target === e.currentTarget) setScannerOpen(false) }}>
+          <div className="modal" style={{maxWidth:420}}>
+            <div className="modal-top">
+              <div className="modal-title">📷 اسکن بارکد کالا</div>
+              <button className="modal-close" onClick={() => setScannerOpen(false)}>✕</button>
+            </div>
+            <div style={{padding:'0 4px 4px'}}>
+              {scannerError ? (
+                <div className="modal-error">{scannerError}</div>
+              ) : (
+                <>
+                  <div id="barcode-scanner-box" style={{width:'100%', borderRadius:'var(--r-chip)', overflow:'hidden'}} />
+                  <div style={{textAlign:'center', fontSize:13, color:'var(--text-4)', marginTop:10}}>
+                    بارکد روی بسته‌بندی کالا رو جلوی دوربین بگیر
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Search */}
       {searchOpen && (
         <div className="search-overlay open visible"
@@ -303,8 +383,19 @@ export default function Home() {
           <div className="search-wrap">
             <div className="search-box">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{color:'var(--green-1)',flexShrink:0}}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-              <input ref={searchRef} type="search" placeholder="جستجوی کالا…"
+              <input ref={searchRef} type="search" placeholder="جستجوی کالا یا اسکن بارکد…"
                 value={searchQ} onChange={e => setSearchQ(e.target.value)} />
+              {/* ✅ دکمه‌ی اسکن بارکد کالا — با زدنش دوربین باز می‌شود و بعد از
+                  اسکن موفق، کد خوانده‌شده مستقیم در همین سرچ‌باکس جستجو می‌شود */}
+              <button type="button" aria-label="اسکن بارکد" onClick={() => setScannerOpen(true)}
+                style={{background:'var(--green-1)',border:'none',borderRadius:8,width:34,height:34,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,cursor:'pointer'}}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 7V4a1 1 0 0 1 1-1h3" /><path d="M17 3h3a1 1 0 0 1 1 1v3" />
+                  <path d="M21 17v3a1 1 0 0 1-1 1h-3" /><path d="M7 21H4a1 1 0 0 1-1-1v-3" />
+                  <line x1="7" y1="8" x2="7" y2="16" /><line x1="10.5" y1="8" x2="10.5" y2="16" />
+                  <line x1="13" y1="8" x2="13" y2="16" /><line x1="17" y1="8" x2="17" y2="16" />
+                </svg>
+              </button>
               <span style={{fontSize:12,color:'var(--text-4)',background:'var(--bg)',padding:'3px 8px',borderRadius:5,flexShrink:0}}>ESC</span>
             </div>
             {searchHits.length > 0 && (
