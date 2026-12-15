@@ -4,25 +4,21 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { buildBaleStartLink } from '@/lib/bale'
 
 /**
- * Body: { mobile: string }
- * یک Session موقت می‌سازد و لینکِ شروعِ بات بله را برمی‌گرداند.
- * کد OTP هنوز ساخته نمی‌شود — این کار را Webhook بله (bale-webhook.ts) انجام
- * می‌دهد، وقتی کاربر واقعاً روی «شروع» در بله کلیک کرد.
+ * دیگر از کاربر توی سایت شماره‌ای پرسیده نمی‌شود (فیلد شماره موبایل از صفحه‌ی
+ * لاگین حذف شده) — فقط یک Session موقت می‌سازیم و لینکِ شروعِ بات بله را
+ * برمی‌گردانیم. شماره‌ی واقعی و کد OTP هر دو فقط وقتی ساخته می‌شوند که کاربر
+ * واقعاً توی بله روی «اشتراک‌گذاری شماره تماس» بزند (bale-webhook.ts) — یعنی
+ * شماره‌ی تایپی اصلاً وجود ندارد که جعل شود.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
-
-  const mobile = String(req.body?.mobile || '').trim()
-  if (!/^09\d{9}$/.test(mobile)) {
-    return res.status(400).json({ error: 'شماره موبایل معتبر نیست (باید با 09 شروع شود و ۱۱ رقم باشد)' })
-  }
 
   const token = crypto.randomUUID()
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString() // ۱۰ دقیقه
 
   const { error } = await supabaseAdmin.from('login_sessions').insert({
     token,
-    mobile,
+    mobile: '', // تا وقتی کاربر توی بله شماره‌ی واقعی‌اش رو به اشتراک بذاره خالیه
     verified: false,
     expires_at: expiresAt,
   })
