@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
+import { useEffect, useState, useRef, useCallback, useMemo, useDeferredValue } from 'react'
 import Head from 'next/head'
 import { CATS as BASE_CATS, type Product } from '@/lib/supabase'
 import { useCart } from '@/lib/cart'
@@ -248,12 +248,30 @@ export default function Home() {
     ? CAT_ORDER.filter(c => allProducts.some(p => p.cat === c))
     : [activeCat]
 
-  const searchHits = searchQ.length < 1 ? allProducts.slice(0, 12)
-    : allProducts.filter(p =>
-        p.name.includes(searchQ) || (p.description || '').includes(searchQ) ||
-        (CATS[p.cat]?.label || '').includes(searchQ) ||
-        (CATS[p.cat]?.subcats[p.subcat] || '').includes(searchQ)
-      )
+  // ── جستجو: سنگین بود چون روی هر کلیدِ تایپ‌شده، بلافاصله کل ۱۱۰۰۰+ کالا
+  // فیلتر می‌شد و همین باعث لگ و تأخیر کیبورد می‌شد. دو اصلاح:
+  // ۱) useDeferredValue: خودِ فیلد ورودی فوری و بدون تأخیر آپدیت می‌شود، ولی
+  //    محاسبه‌ی سنگینِ فیلتر و رندرِ نتایج با یک تأخیرِ کوچکِ خودکار (که React
+  //    خودش زمان‌بندی می‌کند) انجام می‌شود، در نتیجه تایپ‌کردن هیچ‌وقت قفل نمی‌شود.
+  // ۲) محدودکردن تعداد نتایجِ نمایش‌داده‌شده (حداکثر ۳۰ مورد) تا برای عبارت‌های
+  //    کوتاه که صدها نتیجه دارند، رندر کردنِ خودِ لیست هم سنگین نشود.
+  const deferredSearchQ = useDeferredValue(searchQ)
+  const searchHits = useMemo(() => {
+    if (deferredSearchQ.length < 1) return allProducts.slice(0, 12)
+    const q = deferredSearchQ
+    const hits: Product[] = []
+    for (const p of allProducts) {
+      if (
+        p.name.includes(q) || (p.description || '').includes(q) ||
+        (CATS[p.cat]?.label || '').includes(q) ||
+        (CATS[p.cat]?.subcats[p.subcat] || '').includes(q)
+      ) {
+        hits.push(p)
+        if (hits.length >= 30) break
+      }
+    }
+    return hits
+  }, [deferredSearchQ, allProducts, CATS])
 
   return (
     <>
