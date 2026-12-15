@@ -5,9 +5,15 @@ import { useCart } from '@/lib/cart'
 import { CategoryIcon } from '@/lib/categoryIcons'
 import { NavIcon } from '@/lib/navIcons'
 
-function stockStatus(qty: number) { return qty === 0 ? 'out' : qty <= 3 ? 'low' : 'in' }
-function stockLabel(qty: number)  { return qty === 0 ? 'ناموجود' : qty <= 3 ? 'رو به اتمام' : 'موجود' }
-function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : st === 'low' ? 'badge-low' : 'badge-in' }
+// ✅ (۱۴۰۴/۰۹/۲۶) رفع باگ «افزودن بی‌اثر روی کالاهای با موجودیِ منفی»: قبلاً
+// اینجا فقط qty === 0 را «ناموجود» حساب می‌کرد، در حالی که addToCart با شرط
+// qty <= 0 جلوی اضافه‌شدن را می‌گیرد. اگر ERP برای یک کالا موجودیِ منفی
+// برگرداند (مثلاً به‌خاطر برگشتی/اصلاح انبار)، قبلاً دکمه فعال و برچسب «رو به
+// اتمام» نشان داده می‌شد ولی کلیک روی آن هیچ کاری نمی‌کرد. حالا همه‌جا <= 0.
+// ✅ (۱۴۰۴/۰۹/۲۶) حالت «رو به اتمام» کامل حذف شد؛ فقط دو حالتِ موجود/ناموجود.
+function stockStatus(qty: number) { return qty <= 0 ? 'out' : 'in' }
+function stockLabel(qty: number)  { return qty <= 0 ? 'ناموجود' : 'موجود' }
+function badgeClass(st: string)   { return st === 'out' ? 'badge-out' : 'badge-in' }
 
 const PAGE_SIZE = 15   // تعداد کارت‌هایی که هر بار بارگذاری می‌شود
 
@@ -313,7 +319,7 @@ export default function Home() {
                       </div>
                       <span className={`stock-badge ${badgeClass(st)} sr-badge`}>{stockLabel(p.qty)}</span>
                       <button className="btn-add" style={{padding:'6px 12px',fontSize:12.5,flexShrink:0}}
-                        onClick={e => { e.stopPropagation(); addToCart(p) }} disabled={p.qty === 0}>
+                        onClick={e => { e.stopPropagation(); addToCart(p) }} disabled={p.qty <= 0}>
                         🛒 افزودن
                       </button>
                     </div>
@@ -564,14 +570,15 @@ export default function Home() {
             </div>
           )}
 
-          <div className="main-header">
-            <h1 className="main-title">
-              {activeCat === 'all'
-                ? <><span>{allProducts.length}</span> کالا در {CAT_ORDER.filter(c=>allProducts.some(p=>p.cat===c)).length} دسته</>
-                : <><CategoryIcon cat={activeCat} size={22} /> {CATS[activeCat]?.label}</>
-              }
-            </h1>
-          </div>
+          {/* ✅ (۱۴۰۴/۰۹/۲۶) متن «X کالا در Y دسته» طبق درخواست حذف شد؛ فقط وقتی
+              یک دسته‌ی مشخص انتخاب شده عنوانش نشان داده می‌شود. */}
+          {activeCat !== 'all' && (
+            <div className="main-header">
+              <h1 className="main-title">
+                <CategoryIcon cat={activeCat} size={22} /> {CATS[activeCat]?.label}
+              </h1>
+            </div>
+          )}
 
           {!dbReady && (
             <div>
@@ -639,7 +646,7 @@ export default function Home() {
                               <div className="product-card-footer">
                                 <span className={`stock-badge ${badgeClass(st)}`}>{stockLabel(p.qty)}</span>
                                 <button className="btn-add" style={{padding:'7px 14px',fontSize:12.5}}
-                                  onClick={() => addToCart(p)} disabled={p.qty === 0}>
+                                  onClick={() => addToCart(p)} disabled={p.qty <= 0}>
                                   🛒 افزودن
                                 </button>
                               </div>
@@ -696,7 +703,7 @@ export default function Home() {
                                     {stockLabel(p.qty)}
                                   </span>
                                   <button className="btn-add" style={{padding:'7px 14px',fontSize:12.5}}
-                                    onClick={() => addToCart(p)} disabled={p.qty === 0}>
+                                    onClick={() => addToCart(p)} disabled={p.qty <= 0}>
                                     🛒 افزودن
                                   </button>
                                 </div>
