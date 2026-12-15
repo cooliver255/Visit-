@@ -270,7 +270,9 @@ export default function Home() {
       if (
         p.name.includes(q) || (p.description || '').includes(q) ||
         (CATS[p.cat]?.label || '').includes(q) ||
-        (CATS[p.cat]?.subcats[p.subcat] || '').includes(q)
+        (CATS[p.cat]?.subcats[p.subcat] || '').includes(q) ||
+        // ✅ جستجو با کد کالا (بارکد/GoodCode) هم اضافه شد
+        p.id.includes(q)
       ) {
         hits.push(p)
         if (hits.length >= 30) break
