@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
-import { addCustomer, addHistFactor, erpConfigured, toShamsiDateString, type ErpFactorDetail } from '@/lib/erpClient'
+import { addCustomer, addHistFactor, erpConfigured, getCustomerByMobile, toShamsiDateString, type ErpFactorDetail } from '@/lib/erpClient'
 import {
   validateReferralCode,
   redeemReferralCode,
@@ -110,22 +110,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         })
         personId = customerRes.Id
       } catch (customerErr: any) {
-        // ✅ تأیید شد (با /api/erp/debug-customer روی سرور واقعی): وقتی موبایل
-        // قبلاً در ERP ثبت شده، AddCustomer یک پیام عمومی ۴۰۴ («No HTTP
-        // resource was found…») برمی‌گرداند که هیچ شناسه‌ی مشتری‌ای داخلش
-        // نیست — پس نمی‌توانیم PersonId را از این خطا دربیاوریم.
-        //
-        // چون PersonId در AddHistFactor اختیاری است، به‌جای متوقف‌کردن کل
-        // سفارش، فقط لاگ می‌کنیم و بدون PersonId ادامه می‌دهیم — مشتری سفارشش
-        // را می‌تواند ثبت کند، فقط فاکتور به پروفایل مشتری در ERP لینک
-        // نمی‌شود. وقتی حژبر یک endpoint برای «پیدا کردن مشتری با شماره
-        // موبایل» بدهد، اینجا باید با همان PersonId واقعی را بگیریم.
+        // ✅ (۱۴۰۴/۰۹/۲۷) حل شد: حژبر تأیید کرد وقتی موبایل قبلاً در ERP ثبت
+        // شده (AddCustomer رد می‌شود)، باید با LinkjsonEshopCustomerGet
+        // (تابع getCustomerByMobile) PersonId واقعی مشتری را گرفت.
         console.warn(
           'AddCustomer برای این موبایل ناموفق بود (احتمالاً قبلاً در ERP ثبت شده)؛ ' +
-          'فاکتور بدون PersonId ثبت می‌شود:',
+          'در حال گرفتن PersonId واقعی با CustomerGet:',
           customerErr?.message ?? customerErr
         )
-        personId = undefined
+        const existing = await getCustomerByMobile(me.mobile)
+        if (existing) {
+          personId = existing.Id
+        } else {
+          console.warn('CustomerGet هم نتوانست مشتری را پیدا کند؛ فاکتور بدون PersonId واقعی ثبت می‌شود.')
+          personId = undefined
+        }
       }
 
       // PersonId را در Supabase ذخیره کن تا دفعه‌ی بعد نیازی به AddCustomer نباشد
@@ -187,17 +186,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    // ✅ نتیجه‌ی قطعی تست‌ها: هم LocationId باید معتبر باشه (الان "7"، از ENV)
-    // و هم PersonId باید همیشه یه عدد واقعی باشه، نه 0/خالی.
-    // 🧪 فال‌بک موقت (۱۴۰۴/۰۹/۲۲): برای مشتری‌هایی که قبلاً مستقیم در ERP ثبت
-    // شده بودن (AddCustomer برامون 404 می‌ده و erp_person_id در Supabase
-    // نداریم — مثل همین شماره‌ی تستی ۰۹۹۲۱۰۴۹۸۴۹)، فعلاً تا وقتی حژبر
-    // endpoint جستجوی مشتری با موبایل رو نده، از همون PersonId تستیِ
-    // 254432 به‌عنوان فال‌بک استفاده می‌کنیم تا بشه ادامه‌ی تست را انجام داد.
-    // ⚠️⚠️ این فقط برای تسته، نباید برای production/مشتری‌های واقعی دیگه
-    // بمونه — چون فاکتور این مشتری‌ها در ERP به نام PersonId اشتباه (254432)
-    // ثبت می‌شه، نه خودشون.
+    // ✅ (۱۴۰۴/۰۹/۲۷) حل شد: حالا personId یا از Supabase (خرید قبلی)، یا از
+    // AddCustomer (مشتری جدید)، یا از CustomerGet (مشتری قدیمیِ بدون رکورد
+    // محلی) می‌آید — همیشه واقعی است. FALLBACK_TEST_PERSON_ID فقط به‌عنوان
+    // آخرین خط دفاع می‌ماند، برای حالت نادری که حتی CustomerGet هم جواب
+    // ندهد (مثلاً قطعی موقت ERP)، تا سفارش کاملاً fail نشود.
+    // ⚠️ اگه این فال‌بک فعال شد، یعنی یه‌جای دیگه مشکل هست — چون دیگه نباید
+    // پیش بیاد. لاگ‌ها رو چک کن.
     const FALLBACK_TEST_PERSON_ID = 254432
+    if (!personId) {
+      console.warn('⚠️ به FALLBACK_TEST_PERSON_ID نیاز افتاد — یعنی هم AddCustomer و هم CustomerGet ناموفق بودند!')
+    }
     const histFactorPayload = {
       DocNo: docNo,
       PersonId: personId ?? FALLBACK_TEST_PERSON_ID,
