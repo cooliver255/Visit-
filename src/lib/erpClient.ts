@@ -237,6 +237,9 @@ export type ErpFactorInput = {
   CreditCardAmount?: number
   PayAmount?: number
   IssueDateTime: string
+  // 🧪 (۱۴۰۴/۰۹/۲۷) تست: طبق پیام حژبر، احتمالاً AddHistFactor با شماره
+  // موبایل هم می‌تونه مشتری رو پیدا کنه (وقتی PersonId نداریم)
+  MobileNo?: string
   // ⚠️ DeliveryType عمداً اختیاری شده: نمونه‌ی موفق Postman حژبر برای
   // AddHistFactor اصلاً این فیلد را ندارد. فرستادنش (حتی 0 یا 1) باعث شد
   // سرور موقع deserialize کل بدنه خطای عمومی 400 بدهد. تا وقتی حژبر تأیید
