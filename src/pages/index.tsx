@@ -286,16 +286,33 @@ export default function Home() {
           Html5QrcodeSupportedFormats.QR_CODE,
         ],
         verbose: false,
+        // ✅ (۱۴۰۴/۰۹/۲۷) رفع ضعف تشخیص بارکدهای خطی (EAN-13 و...): اگه مرورگر
+        // از BarcodeDetector بومی پشتیبانی کنه (کروم اندروید)، از همون استفاده
+        // می‌شه که خیلی دقیق‌تر و سریع‌تر از ZXing جاوااسکریپتیِ پیش‌فرضه.
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
       } as any)
       html5QrRef.current = qr
 
       qr.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 250, height: 150 } },
+        {
+          facingMode: 'environment',
+          // ✅ درخواست رزولوشن بالاتر از دوربین برای تصویر واضح‌تر = تشخیص بهتر
+          advanced: [{ zoom: 1 } as any],
+        } as any,
+        {
+          fps: 15,
+          // ✅ کادر عریض‌تر (نه مربع) چون بارکدهای خطی افقی‌اند و به عرض بیشتری نیاز دارن
+          qrbox: { width: 300, height: 160 },
+          videoConstraints: {
+            facingMode: 'environment',
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+        } as any,
         (decodedText: string) => {
           // ✅ اسکن موفق: کد خونده‌شده رو مستقیم توی سرچ می‌ذاریم تا از همون
           // منطق جستجوی p.id.includes(q) که قبلاً اضافه کردیم استفاده بشه
-          setSearchQ(decodedText)
+          setSearchQ(decodedText.trim())
           setScannerOpen(false)
           setSearchOpen(true)
         },
@@ -365,7 +382,7 @@ export default function Home() {
                 <div className="modal-error">{scannerError}</div>
               ) : (
                 <>
-                  <div id="barcode-scanner-box" style={{width:'100%', borderRadius:'var(--r-chip)', overflow:'hidden'}} />
+                  <div id="barcode-scanner-box" style={{width:'100%', minHeight:320, borderRadius:'var(--r-chip)', overflow:'hidden'}} />
                   <div style={{textAlign:'center', fontSize:13, color:'var(--text-4)', marginTop:10}}>
                     بارکد روی بسته‌بندی کالا رو جلوی دوربین بگیر
                   </div>
