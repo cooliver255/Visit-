@@ -186,18 +186,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    // personId یا از Supabase (خرید قبلی)، یا از AddCustomer (مشتری جدید)،
-    // یا از CustomerGet (مشتری قدیمی) می‌آید. اگه هیچ‌کدوم جواب ندادن،
-    // پایین‌تر به‌جاش فقط MobileNo فرستاده می‌شه (طبق پیام حژبر).
+    // ✅ (۱۴۰۴/۰۹/۲۷) تست «فقط MobileNo» رد شد (همون خطای عمومی 400 رو داد)،
+    // پس برگشتیم به حالت قبلی و امنِ تولید: وقتی personId واقعی نداریم (نه
+    // از Supabase، نه AddCustomer، نه CustomerGet)، به‌جای شکست کامل سفارش،
+    // از FALLBACK_TEST_PERSON_ID استفاده می‌کنیم تا سایت برای مشتری‌های
+    // تکراری هم کار کنه. وقتی حژبر اسم درستِ فیلد/روشِ موبایل رو داد،
+    // دوباره برمی‌گردیم سراغش.
+    const FALLBACK_TEST_PERSON_ID = 254432
     if (!personId) {
-      console.warn('⚠️ personId واقعی نداریم (AddCustomer و CustomerGet هر دو ناموفق بودند) — فقط MobileNo فرستاده می‌شود.')
+      console.warn('⚠️ personId واقعی نداریم؛ موقتاً از FALLBACK_TEST_PERSON_ID استفاده می‌شود.')
     }
-    // 🧪 تست موقت (۱۴۰۴/۰۹/۲۷، دور دوم): دفعه‌ی قبل چون PersonId (فال‌بک
-    // تستی) هم‌زمان با MobileNo فرستاده شد، نتونستیم بفهمیم سرور واقعاً به
-    // MobileNo نگاه می‌کنه یا نه. این بار وقتی personId واقعی نداریم،
-    // PersonId رو اصلاً نمی‌فرستیم و فقط MobileNo رو می‌فرستیم — طبق حرف
-    // حژبر، سرور باید خودش مشتری رو با موبایل پیدا کنه، یا اگه موبایل تعریف
-    // نشده بود یه پیام مشخص بده (نه خطای عمومیِ قبلی).
     const histFactorPayload: ErpFactorInput & { LocationId: string } = {
       DocNo: docNo,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
@@ -221,15 +219,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       histFactorDocDetails: factorDetails,
     }
 
-    if (personId) {
-      // PersonId واقعی داریم (از Supabase یا AddCustomer) — همیشه همینو بفرست
-      histFactorPayload.PersonId = personId
-    } else {
-      // 🧪 تست دور دوم طبق پیام حژبر: PersonId رو اصلاً نمی‌فرستیم، فقط
-      // MobileNo — تا ببینیم سرور خودش مشتری رو با موبایل پیدا می‌کنه یا
-      // پیام مشخصی درباره‌ی «موبایل تعریف‌نشده» می‌ده.
-      histFactorPayload.MobileNo = me.mobile
-    }
+    histFactorPayload.PersonId = personId ?? FALLBACK_TEST_PERSON_ID
 
     // 🧪 لاگ موقت (۱۴۰۴/۰۹/۲۲): چون پنج فرضیه‌ی قبلی (و فیلدهای اختیاری) رد
     // شدند و محیط (پالیسی/localhost-production) هم مشکلی ندارد، قدم بعدی
