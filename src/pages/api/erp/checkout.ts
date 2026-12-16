@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
-import { addCustomer, addHistFactor, erpConfigured, getCustomerByMobile, toShamsiDateString, type ErpFactorDetail } from '@/lib/erpClient'
+import { addCustomer, addHistFactor, erpConfigured, getCustomerByMobile, toShamsiDateString, type ErpFactorDetail, type ErpFactorInput } from '@/lib/erpClient'
 import {
   validateReferralCode,
   redeemReferralCode,
@@ -198,7 +198,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // PersonId رو اصلاً نمی‌فرستیم و فقط MobileNo رو می‌فرستیم — طبق حرف
     // حژبر، سرور باید خودش مشتری رو با موبایل پیدا کنه، یا اگه موبایل تعریف
     // نشده بود یه پیام مشخص بده (نه خطای عمومیِ قبلی).
-    const histFactorPayload: Record<string, any> = {
+    const histFactorPayload: ErpFactorInput & { LocationId: string } = {
       DocNo: docNo,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
