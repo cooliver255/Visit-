@@ -186,20 +186,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    // ✅ (۱۴۰۴/۰۹/۲۷) حل شد: حالا personId یا از Supabase (خرید قبلی)، یا از
-    // AddCustomer (مشتری جدید)، یا از CustomerGet (مشتری قدیمیِ بدون رکورد
-    // محلی) می‌آید — همیشه واقعی است. FALLBACK_TEST_PERSON_ID فقط به‌عنوان
-    // آخرین خط دفاع می‌ماند، برای حالت نادری که حتی CustomerGet هم جواب
-    // ندهد (مثلاً قطعی موقت ERP)، تا سفارش کاملاً fail نشود.
-    // ⚠️ اگه این فال‌بک فعال شد، یعنی یه‌جای دیگه مشکل هست — چون دیگه نباید
-    // پیش بیاد. لاگ‌ها رو چک کن.
-    const FALLBACK_TEST_PERSON_ID = 254432
+    // personId یا از Supabase (خرید قبلی)، یا از AddCustomer (مشتری جدید)،
+    // یا از CustomerGet (مشتری قدیمی) می‌آید. اگه هیچ‌کدوم جواب ندادن،
+    // پایین‌تر به‌جاش فقط MobileNo فرستاده می‌شه (طبق پیام حژبر).
     if (!personId) {
-      console.warn('⚠️ به FALLBACK_TEST_PERSON_ID نیاز افتاد — یعنی هم AddCustomer و هم CustomerGet ناموفق بودند!')
+      console.warn('⚠️ personId واقعی نداریم (AddCustomer و CustomerGet هر دو ناموفق بودند) — فقط MobileNo فرستاده می‌شود.')
     }
-    const histFactorPayload = {
+    // 🧪 تست موقت (۱۴۰۴/۰۹/۲۷، دور دوم): دفعه‌ی قبل چون PersonId (فال‌بک
+    // تستی) هم‌زمان با MobileNo فرستاده شد، نتونستیم بفهمیم سرور واقعاً به
+    // MobileNo نگاه می‌کنه یا نه. این بار وقتی personId واقعی نداریم،
+    // PersonId رو اصلاً نمی‌فرستیم و فقط MobileNo رو می‌فرستیم — طبق حرف
+    // حژبر، سرور باید خودش مشتری رو با موبایل پیدا کنه، یا اگه موبایل تعریف
+    // نشده بود یه پیام مشخص بده (نه خطای عمومیِ قبلی).
+    const histFactorPayload: Record<string, any> = {
       DocNo: docNo,
-      PersonId: personId ?? FALLBACK_TEST_PERSON_ID,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
       IssueTime: now.toTimeString().slice(0, 8),
       IssueDateTime: now.toISOString(),
@@ -219,6 +219,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       PayAmount: totalPrice,
       LocationId: locationId,
       histFactorDocDetails: factorDetails,
+    }
+
+    if (personId) {
+      // PersonId واقعی داریم (از Supabase یا AddCustomer) — همیشه همینو بفرست
+      histFactorPayload.PersonId = personId
+    } else {
+      // 🧪 تست دور دوم طبق پیام حژبر: PersonId رو اصلاً نمی‌فرستیم، فقط
+      // MobileNo — تا ببینیم سرور خودش مشتری رو با موبایل پیدا می‌کنه یا
+      // پیام مشخصی درباره‌ی «موبایل تعریف‌نشده» می‌ده.
+      histFactorPayload.MobileNo = me.mobile
     }
 
     // 🧪 لاگ موقت (۱۴۰۴/۰۹/۲۲): چون پنج فرضیه‌ی قبلی (و فیلدهای اختیاری) رد
