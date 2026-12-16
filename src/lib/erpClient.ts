@@ -274,9 +274,11 @@ export async function checkStock(
 
 /** ثبت مشتری جدید در دفتر مرکزی
  *
- * نام endpoint از متغیر محیطی ERP_ADD_CUSTOMER_PATH خونده می‌شه.
- * پیش‌فرض: /api/linkJSONEShopAddCustomer
- * اگه ERP مسیر دیگه‌ای داره، همون رو در Vercel env بذار.
+ * ✅ (۱۴۰۴/۰۹/۲۷) نام درستِ endpoint را حژبر رسماً تأیید کرد: LinkjsonEshopCustomerAdd
+ * (قبلاً به‌اشتباه linkJSONEShopAddCustomer صدا زده می‌شد — به همین خاطر
+ * برای مشتری‌های تکراری، ERP یک 404 واقعیِ «مسیر پیدا نشد» برمی‌گرداند که
+ * اشتباهاً به «مشتری قبلاً ثبت شده» تعبیر می‌شد).
+ * نام endpoint از متغیر محیطی ERP_ADD_CUSTOMER_PATH هم قابل بازنویسی است.
  */
 export async function addCustomer(customer: ErpCustomerInput): Promise<{ Id: number }> {
   // ⚠️ محافظتی: اگه متغیر محیطی ERP_ADD_CUSTOMER_PATH بدون "/" اول ست شده
@@ -284,7 +286,7 @@ export async function addCustomer(customer: ErpCustomerInput): Promise<{ Id: num
   // می‌شه چیزی مثل "...4217api/..." که اصلاً URL معتبر نیست و باعث خطای
   // "Failed to parse URL" می‌شه (نه خطای واقعی از سمت ERP). این خط همیشه
   // یک "/" اول رو تضمین می‌کنه، فارغ از این‌که متغیر محیطی چطور ست شده.
-  const rawPath = process.env.ERP_ADD_CUSTOMER_PATH ?? '/api/linkJSONEShopAddCustomer'
+  const rawPath = process.env.ERP_ADD_CUSTOMER_PATH ?? '/api/LinkjsonEshopCustomerAdd'
   const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`
   const qs = new URLSearchParams(
     Object.entries(customer).reduce((acc, [k, v]) => {
@@ -322,6 +324,53 @@ export async function addCustomer(customer: ErpCustomerInput): Promise<{ Id: num
   const id = Number(idCandidate)
   if (!id || Number.isNaN(id)) {
     throw new Error(`ساختار پاسخ AddCustomer غیرمنتظره بود (نتوانستیم شناسه‌ی مشتری را بخوانیم): ${raw}`)
+  }
+  return { Id: id }
+}
+
+/** بررسیِ مشتریِ قبلاً ثبت‌شده و گرفتنِ PersonId واقعی‌اش با شماره موبایل.
+ *
+ * ✅ (۱۴۰۴/۰۹/۲۷) طبق پیام رسمی حژبر: endpoint مربوطه LinkjsonEshopCustomerGet
+ * است. پارامترها/شکل پاسخش دقیقاً مثل AddCustomer تأیید نشده، پس با همون
+ * فرض‌های منطقی (مثل خودِ AddCustomer: mobileNo به‌عنوان query param، و پاسخ
+ * یا عدد خام یا آبجکت) پیاده شده — robust parsing دقیقاً مثل addCustomer.
+ * اگه مشتری پیدا نشد (یا فرمت پاسخ فرق داشت)، null برمی‌گرداند (throw نمی‌کند)
+ * تا checkout.ts بتواند با خیال راحت فال‌بک بزند.
+ */
+export async function getCustomerByMobile(mobileNo: string): Promise<{ Id: number } | null> {
+  const rawPath = process.env.ERP_GET_CUSTOMER_PATH ?? '/api/LinkjsonEshopCustomerGet'
+  const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`
+  const qs = new URLSearchParams({ mobileNo })
+
+  let res: Response
+  try {
+    res = await erpFetch(`${path}?${qs.toString()}`, { method: 'GET' })
+  } catch (e) {
+    console.error('getCustomerByMobile: خطا در اتصال', e)
+    return null
+  }
+
+  if (!res.ok) {
+    let body: any = {}
+    try { body = await res.json() } catch { try { body = await res.text() } catch { /* ignore */ } }
+    console.error('getCustomerByMobile error body:', JSON.stringify(body))
+    console.error('getCustomerByMobile path was:', path)
+    return null
+  }
+
+  const raw = await res.text()
+  let parsed: any
+  try { parsed = JSON.parse(raw) } catch { parsed = raw }
+
+  const idCandidate =
+    typeof parsed === 'number' ? parsed
+    : typeof parsed === 'string' ? Number(parsed)
+    : (parsed?.Id ?? parsed?.id ?? parsed?.PersonId ?? parsed?.personId)
+
+  const id = Number(idCandidate)
+  if (!id || Number.isNaN(id)) {
+    console.error('getCustomerByMobile: ساختار پاسخ غیرمنتظره بود:', raw)
+    return null
   }
   return { Id: id }
 }
