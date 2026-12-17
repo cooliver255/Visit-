@@ -122,7 +122,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         if (existing) {
           personId = existing.Id
         } else {
-          console.warn('CustomerGet هم نتوانست مشتری را پیدا کند؛ فاکتور بدون PersonId واقعی ثبت می‌شود.')
+          console.error('CustomerGet هم نتوانست مشتری را پیدا کند — PersonId واقعی در دسترس نیست.')
           personId = undefined
         }
       }
@@ -138,6 +138,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           // ذخیره نشد — اشکالی ندارد، فاکتور را ادامه می‌دهیم
         }
       }
+    }
+
+    // ✅ (۱۴۰۴/۰۹/۲۷) دیگر از PersonId تستی/ثابت فال‌بک استفاده نمی‌کنیم: طبق
+    // توضیح حژبر، AddHistFactor واقعاً به PersonId صحیح همان مشتری نیاز دارد؛
+    // فرستادن یک PersonId دیگر یعنی فاکتور به نام شخص اشتباهی در ERP ثبت
+    // شود — این برای مشتری‌های واقعی قابل‌قبول نیست. اگر هیچ‌کدام از مسیرها
+    // (Supabase، AddCustomer، CustomerGet) نتوانستند PersonId واقعی را پیدا
+    // کنند، سفارش را با خطای شفاف متوقف می‌کنیم.
+    if (!personId) {
+      return res.status(502).json({
+        error: 'امکان ثبت سفارش نیست — مشکلی در شناسایی حساب مشتری در سیستم فروشگاه پیش آمده. لطفاً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.',
+      })
     }
 
     // ── ساخت فاکتور ─────────────────────────────────────────────────────────
@@ -186,16 +198,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    // ✅ (۱۴۰۴/۰۹/۲۷) تست «فقط MobileNo» رد شد (همون خطای عمومی 400 رو داد)،
-    // پس برگشتیم به حالت قبلی و امنِ تولید: وقتی personId واقعی نداریم (نه
-    // از Supabase، نه AddCustomer، نه CustomerGet)، به‌جای شکست کامل سفارش،
-    // از FALLBACK_TEST_PERSON_ID استفاده می‌کنیم تا سایت برای مشتری‌های
-    // تکراری هم کار کنه. وقتی حژبر اسم درستِ فیلد/روشِ موبایل رو داد،
-    // دوباره برمی‌گردیم سراغش.
-    const FALLBACK_TEST_PERSON_ID = 254432
-    if (!personId) {
-      console.warn('⚠️ personId واقعی نداریم؛ موقتاً از FALLBACK_TEST_PERSON_ID استفاده می‌شود.')
-    }
+    // ✅ (۱۴۰۴/۰۹/۲۷) دیگر فال‌بک تستی وجود ندارد — اگر به این نقطه رسیده‌ایم،
+    // personId بالا تضمین شده واقعی و معتبر است (وگرنه زودتر با خطای ۵۰۲
+    // برگشته بودیم).
     const histFactorPayload: ErpFactorInput & { LocationId: string } = {
       DocNo: docNo,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
@@ -219,7 +224,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       histFactorDocDetails: factorDetails,
     }
 
-    histFactorPayload.PersonId = personId ?? FALLBACK_TEST_PERSON_ID
+    histFactorPayload.PersonId = personId
 
     // 🧪 لاگ موقت (۱۴۰۴/۰۹/۲۲): چون پنج فرضیه‌ی قبلی (و فیلدهای اختیاری) رد
     // شدند و محیط (پالیسی/localhost-production) هم مشکلی ندارد، قدم بعدی
