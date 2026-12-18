@@ -140,18 +140,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     }
 
-    // ✅ (۱۴۰۴/۰۹/۲۷) دیگر از PersonId تستی/ثابت فال‌بک استفاده نمی‌کنیم: طبق
-    // توضیح حژبر، AddHistFactor واقعاً به PersonId صحیح همان مشتری نیاز دارد؛
-    // فرستادن یک PersonId دیگر یعنی فاکتور به نام شخص اشتباهی در ERP ثبت
-    // شود — این برای مشتری‌های واقعی قابل‌قبول نیست. اگر هیچ‌کدام از مسیرها
-    // (Supabase، AddCustomer، CustomerGet) نتوانستند PersonId واقعی را پیدا
-    // کنند، سفارش را با خطای شفاف متوقف می‌کنیم.
-    if (!personId) {
-      return res.status(502).json({
-        error: 'امکان ثبت سفارش نیست — مشکلی در شناسایی حساب مشتری در سیستم فروشگاه پیش آمده. لطفاً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.',
-      })
-    }
-
     // ── ساخت فاکتور ─────────────────────────────────────────────────────────
     const now = new Date()
     const factorDetails: ErpFactorDetail[] = items.map((it: any) => ({
@@ -198,9 +186,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // epoch (۱۰ رقمی، الان حدود ۱٫۷۶ میلیارد) داخل همین سقف جا می‌شود.
     const docNo = String(Math.floor(now.getTime() / 1000))
 
-    // ✅ (۱۴۰۴/۰۹/۲۷) دیگر فال‌بک تستی وجود ندارد — اگر به این نقطه رسیده‌ایم،
-    // personId بالا تضمین شده واقعی و معتبر است (وگرنه زودتر با خطای ۵۰۲
-    // برگشته بودیم).
+    // ⚠️⚠️ (۱۴۰۴/۰۹/۲۷) موقتاً برگردونده شد تا سایت در دسترسِ عموم error نده،
+    // تا جواب دقیق حژبر درباره‌ی CustomerGet برسه. وقتی personId واقعی نیست
+    // (مشتریِ از‌قبل‌موجود در ERP)، سفارش به‌جای خطا، به اسم یک PersonId
+    // تستیِ ثابت (مالِ حژبر) ثبت می‌شه — یعنی همه‌ی چنین سفارش‌هایی زیر یک
+    // مشتری مشترک جمع می‌شن، نه مشتری واقعی خودشون. این فقط یک راه‌حل موقت و
+    // ناقص برای جلوگیری از خطا در production است، نه راه‌حل نهایی.
+    const FALLBACK_TEST_PERSON_ID = 254432
+    if (!personId) {
+      console.warn('⚠️ personId واقعی نداریم؛ موقتاً (باز هم) از FALLBACK_TEST_PERSON_ID استفاده می‌شود تا رفع نهایی از حژبر برسد.')
+      personId = FALLBACK_TEST_PERSON_ID
+    }
     const histFactorPayload: ErpFactorInput & { LocationId: string } = {
       DocNo: docNo,
       IssueDate: toShamsiDateString(now), // ✅ تاریخ شمسی — تأیید شد که سرور همین فرمت را می‌خواهد
