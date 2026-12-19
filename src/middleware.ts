@@ -11,8 +11,53 @@ const PUBLIC_PATHS = ['/login']
 // وگرنه دقیقاً توی خودِ صفحه‌ی ورود (که هنوز کوکی نداری) شکسته نشون داده می‌شن.
 const STATIC_FILE_RE = /\.(png|jpe?g|gif|svg|ico|webp|avif|css|js|map|woff2?|ttf)$/i
 
+// ⚠️ (۱۴۰۴/۰۹/۲۷) حالت «تعمیر/نگهداری»: با ست کردن متغیر محیطی
+// MAINTENANCE_MODE=true در Vercel (Settings → Environment Variables) و
+// Redeploy، کل سایت (شامل API) برای همه با همین پیام بسته می‌شه — بدون نیاز
+// به هیچ تغییر کدی. برای باز کردن دوباره، همون متغیر رو حذف کن یا false کن.
+function maintenancePage() {
+  return new NextResponse(
+    `<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>سایت در دسترس نیست — Blinket</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: Tahoma, 'Segoe UI', sans-serif; background: #fdf3ec; color: #2b2b2b;
+    text-align: center; padding: 24px; box-sizing: border-box;
+  }
+  .box { max-width: 420px; }
+  .emoji { font-size: 48px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  p { font-size: 15px; color: #6b6b6b; line-height: 1.8; margin: 0; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1b1b1b; color: #f2f2f2; }
+    p { color: #aaaaaa; }
+  }
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="emoji">🛠️</div>
+    <h1>سایت Blinket موقتاً در دسترس نیست</h1>
+    <p>در حال انجام یک به‌روزرسانی مهم هستیم. لطفاً چند دقیقه‌ی دیگر دوباره تلاش کنید.</p>
+  </div>
+</body>
+</html>`,
+    { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '120' } }
+  )
+}
+
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
+
+  if (process.env.MAINTENANCE_MODE === 'true') {
+    return maintenancePage()
+  }
 
   const isPublic =
     PUBLIC_PATHS.includes(pathname) ||
